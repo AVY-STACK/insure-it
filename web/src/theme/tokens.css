@@ -1,0 +1,155 @@
+/*
+ * Insure-IT design tokens. Source: docs/INSURE-IT_BUILD_SPEC.md section 11.
+ *
+ * Contract: <html data-theme="light|dark"> carries the RESOLVED theme. "system" is never
+ * written to the attribute. It must be set before first paint by a small external script
+ * loaded synchronously in <head> (the CSP forbids inline scripts).
+ *
+ * "spec"     = value fixed by section 11. Do not change.
+ * "ADDITION" = not in section 11; exists because a state needs it. Reason given beside it.
+ * Allowed text/background pairs: docs/design/contrast.md (generated from this file).
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* spec */
+  --ii-brand: #0e6b6b;
+  --ii-nav: #0f1a24;
+  --ii-ground: #f4f5f7;
+  --ii-surface: #ffffff;
+  --ii-border: #e5e7eb;
+  --ii-text: #111827;
+  --ii-text-muted: #4b5563;
+  --ii-amber: #f5b800;
+  --ii-orange: #f97316;
+  --ii-success-bg: #dcfae6;
+  --ii-success-text: #067647;
+  --ii-warning-bg: #fef0c7;
+  --ii-warning-text: #93370d;
+  --ii-danger-bg: #fee4e2;
+  --ii-danger-text: #b42318;
+  --ii-info-bg: #e0f2fe;
+  --ii-info-text: #075985;
+
+  /* ADDITION: text on a brand fill. White fails on the dark-theme brand. */
+  --ii-on-brand: #ffffff;
+  /* ADDITION: hover and pressed state of a brand fill or link. */
+  --ii-brand-hover: #0b5555;
+  /* ADDITION: selected row, selected option, active tab background. */
+  --ii-brand-subtle: #e3f1f0;
+  /* ADDITION: text on a solid danger fill (the fill itself is danger-text). */
+  --ii-on-danger: #ffffff;
+  /* ADDITION: input, checkbox and outline-button edge. Spec border is below 3:1 (WCAG 1.4.11). */
+  --ii-control-border: #6b7280;
+  /* ADDITION: focus ring on page and surface. */
+  --ii-focus: #0e6b6b;
+  /* ADDITION: dialog and mobile-menu backdrop. */
+  --ii-scrim: rgb(15 26 36 / 0.6);
+  /* ADDITION: one elevation, for menus, dialogs and toasts. */
+  --ii-shadow: 0 8px 24px rgb(15 26 36 / 0.16);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* spec */
+  --ii-brand: #3fb5aa;
+  --ii-nav: #0b131b;
+  --ii-ground: #12181f;
+  --ii-surface: #1a222b;
+  --ii-border: #2a3440;
+  --ii-text: #e6e8eb;
+  --ii-text-muted: #a3acb8;
+  --ii-amber: #f5b800;
+  --ii-orange: #fb8a3c;
+  --ii-success-bg: #0f3a26;
+  --ii-success-text: #6ce3a0;
+  --ii-warning-bg: #3d2a08;
+  --ii-warning-text: #f8c164;
+  --ii-danger-bg: #3f1513;
+  --ii-danger-text: #f59a92;
+  --ii-info-bg: #0c2e44;
+  --ii-info-text: #7cc8f2;
+
+  /* ADDITIONS, same reasons as above */
+  --ii-on-brand: #0b131b;
+  --ii-brand-hover: #62c8be;
+  --ii-brand-subtle: #17332f;
+  --ii-on-danger: #0b131b;
+  --ii-control-border: #7b8794;
+  --ii-focus: #3fb5aa;
+  --ii-scrim: rgb(0 0 0 / 0.65);
+  --ii-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+}
+
+/* Theme-independent */
+:root {
+  /* ADDITION: text on amber or orange fills. White fails on both, in both themes. */
+  --ii-on-accent: #111827;
+
+  /* ADDITIONS: the nav is dark in both themes, so it needs its own text colours. */
+  --ii-nav-text: #e6e8eb;
+  --ii-nav-text-muted: #a3acb8;
+  --ii-nav-active: #1f2d3a;
+  /* ADDITION: focus ring on the nav. The light-theme brand ring fails there. */
+  --ii-focus-nav: #f5b800;
+
+  /* Spacing: 4 px steps (spec), in rem so it follows the user's text size. */
+  --ii-space-1: 0.25rem;
+  --ii-space-2: 0.5rem;
+  --ii-space-3: 0.75rem;
+  --ii-space-4: 1rem;
+  --ii-space-5: 1.25rem;
+  --ii-space-6: 1.5rem;
+  --ii-space-8: 2rem;
+  --ii-space-10: 2.5rem;
+  --ii-space-12: 3rem;
+  --ii-space-16: 4rem;
+
+  /* Radius: control and card are spec. ADDITION: pill, for chips and badges. */
+  --ii-radius-control: 0.5rem;
+  --ii-radius-card: 0.75rem;
+  --ii-radius-pill: 999px;
+
+  /* Type. Inter is spec; the scale is an ADDITION. */
+  --ii-font: "Inter Variable", "Inter", system-ui, sans-serif;
+  --ii-text-caption: 0.75rem;
+  --ii-text-caption-lh: 1rem;
+  --ii-text-small: 0.875rem;
+  --ii-text-small-lh: 1.25rem;
+  --ii-text-body: 1rem;
+  --ii-text-body-lh: 1.5rem;
+  --ii-text-heading: 1.125rem;
+  --ii-text-heading-lh: 1.625rem;
+  --ii-text-title: 1.5rem;
+  --ii-text-title-lh: 2rem;
+  --ii-text-figure: 1.75rem;
+  --ii-text-figure-lh: 2.25rem;
+
+  /* ADDITION: smallest touch target (spec section 9). */
+  --ii-touch: 2.75rem;
+
+  /* ADDITION: focus ring geometry. The offset gap keeps it visible beside a brand fill. */
+  --ii-focus-width: 2px;
+  --ii-focus-offset: 2px;
+
+  --ii-duration: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ii-duration: 0ms;
+  }
+}
+
+:focus-visible {
+  outline: var(--ii-focus-width) solid var(--ii-focus);
+  outline-offset: var(--ii-focus-offset);
+}
+
+/* Put data-surface="nav" on the left nav and the phone menu. */
+[data-surface="nav"] :focus-visible {
+  outline-color: var(--ii-focus-nav);
+}

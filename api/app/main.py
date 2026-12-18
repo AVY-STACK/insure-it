@@ -1,0 +1,42 @@
+"""Application factory. Module routers are added in later stages with `include_router`."""
+
+from collections.abc import Mapping
+
+from fastapi import FastAPI
+
+from app.core.config import Settings, get_settings
+from app.core.errors import install_error_handlers
+from app.core.health import Check, db_check, health_router
+from app.core.http import ErrorBoundaryMiddleware, ProblemCORSMiddleware, SecurityHeadersMiddleware
+from app.core.logs import configure_logging
+
+
+def create_app(settings: Settings | None = None, checks: Mapping[str, Check] | None = None) -> FastAPI:
+    """`checks` are the readiness probes (default: database only). Pass S3 and SQS probes in addition."""
+    s = settings or get_settings()
+    configure_logging()
+    app = FastAPI(
+        title="Insure-IT API",
+        version="1.0.0",
+        docs_url=None,  # the interactive docs load scripts from a CDN, which the strict CSP forbids
+        redoc_url=None,
+        openapi_url=None if s.env == "production" else "/api/v1/openapi.json",
+    )
+    install_error_handlers(app)
+    app.include_router(health_router(checks if checks is not None else {"db": db_check}))
+    # Innermost first. Preflight and CORS headers sit inside the security headers layer.
+    app.add_middleware(ErrorBoundaryMiddleware)
+    app.add_middleware(
+        ProblemCORSMiddleware,
+        allow_origins=[s.app_origin],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
+        max_age=600,
+    )
+    app.add_middleware(SecurityHeadersMiddleware)
+    return app
+
+
+app = create_app()
