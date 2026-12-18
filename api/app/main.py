@@ -9,6 +9,17 @@ from app.core.errors import install_error_handlers
 from app.core.health import Check, db_check, health_router
 from app.core.http import ErrorBoundaryMiddleware, ProblemCORSMiddleware, SecurityHeadersMiddleware
 from app.core.logs import configure_logging
+from app.core.mail import SmtpMailSender
+from app.core.ratelimit import RateLimiter
+from app.core.session import install_session_handlers
+from app.core.stores import PgRateLimitStore
+from app.modules.audit_log.router import router as audit_router
+from app.modules.auth.router import router as auth_router
+from app.modules.me.router import router as me_router
+from app.modules.privacy.router import router as privacy_router
+from app.modules.support.router import router as support_router
+from app.modules.tenancy.router import router as tenancy_router
+from app.modules.users.router import router as users_router
 
 
 def create_app(settings: Settings | None = None, checks: Mapping[str, Check] | None = None) -> FastAPI:
@@ -23,6 +34,16 @@ def create_app(settings: Settings | None = None, checks: Mapping[str, Check] | N
         openapi_url=None if s.env == "production" else "/api/v1/openapi.json",
     )
     install_error_handlers(app)
+    install_session_handlers(app)
+    app.state.limiter = RateLimiter(PgRateLimitStore())
+    app.state.mailer = SmtpMailSender(s)
+    app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(me_router, prefix="/api/v1")
+    app.include_router(privacy_router, prefix="/api/v1")
+    app.include_router(users_router, prefix="/api/v1")
+    app.include_router(tenancy_router, prefix="/api/v1")
+    app.include_router(support_router, prefix="/api/v1")
+    app.include_router(audit_router, prefix="/api/v1")
     app.include_router(health_router(checks if checks is not None else {"db": db_check}))
     # Innermost first. Preflight and CORS headers sit inside the security headers layer.
     app.add_middleware(ErrorBoundaryMiddleware)

@@ -1,0 +1,164 @@
+# Local development stack. Development credentials below are public placeholders for local use only.
+# Every service binds to 127.0.0.1. Nothing here is used in AWS.
+name: insure-it
+
+x-api-env: &api-env
+  INSUREIT_ENV: local
+  INSUREIT_DATABASE_URL: postgresql+asyncpg://app_user:${DEV_DB_PASSWORD:-insureit_dev}@postgres:5432/insureit
+  INSUREIT_WORKER_DATABASE_URL: postgresql+asyncpg://app_worker:${DEV_DB_PASSWORD:-insureit_dev}@postgres:5432/insureit
+  INSUREIT_OWNER_DATABASE_URL: postgresql+asyncpg://app_owner:${DEV_DB_PASSWORD:-insureit_dev}@postgres:5432/insureit
+  INSUREIT_APP_ORIGIN: http://localhost:5173
+  INSUREIT_S3_BUCKET_FILES: insureit-files
+  INSUREIT_S3_ENDPOINT_URL: http://minio:9000
+  INSUREIT_S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+  INSUREIT_SQS_ENDPOINT_URL: http://elasticmq:9324
+  INSUREIT_SQS_JOBS_QUEUE_URL: http://elasticmq:9324/000000000000/jobs
+  INSUREIT_SQS_MAIL_EVENTS_QUEUE_URL: http://elasticmq:9324/000000000000/mail-events
+  INSUREIT_CLAMAV_HOST: clamav
+  INSUREIT_CLAMAV_PORT: "3310"
+  INSUREIT_SMTP_HOST: mailpit
+  INSUREIT_SMTP_PORT: "1025"
+  INSUREIT_LOCAL_SCHEDULER_ENABLED: ${LOCAL_SCHEDULER_ENABLED:-true}
+  AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-insureit}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-insureit-dev-secret}
+  AWS_DEFAULT_REGION: ap-south-1
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:-insureit_dev}
+      POSTGRES_DB: insureit
+      DEV_DB_PASSWORD: ${DEV_DB_PASSWORD:-insureit_dev}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./api/db/bootstrap.sql:/bootstrap.sql:ro
+      - ./infra/local/postgres-init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      # TCP on 127.0.0.1: the temporary init server listens on the socket only, so this passes after init.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d insureit"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-insureit}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-insureit-dev-secret}
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5173
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio: { condition: service_healthy }
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-insureit}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-insureit-dev-secret}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/insureit-files
+        mc version enable local/insureit-files
+        mc ilm rule add --prefix quarantine/ --expire-days 1 local/insureit-files || true
+
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.6.11
+    ports: ["127.0.0.1:9324:9324", "127.0.0.1:9325:9325"]
+    volumes: ["./infra/local/elasticmq.conf:/opt/elasticmq.conf:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9325/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:1.4
+    volumes: [clamdata:/var/lib/clamav]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s  # first start downloads the signature database
+
+  mailpit:
+    image: axllent/mailpit:latest  # development mail sink only; not pinned
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: api/Dockerfile, target: api }
+    command: ["alembic", "upgrade", "head"]
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: api/Dockerfile, target: api }
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app"]
+    environment: *api-env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["./api/app:/app/app:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+      elasticmq: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 20s
+
+  worker:
+    build: { context: ., dockerfile: api/Dockerfile, target: worker }
+    environment: *api-env
+    volumes: ["./api/app:/app/app:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+      elasticmq: { condition: service_healthy }
+      clamav: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile, target: dev }
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    ports: ["127.0.0.1:5173:5173"]
+    volumes: ["./web/src:/app/src:ro", "./web/public:/app/public:ro"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:5173/ || exit 1"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  pgdata:
+  miniodata:
+  clamdata:

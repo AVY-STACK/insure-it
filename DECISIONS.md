@@ -20,3 +20,9 @@
 | D-016 | `app_definer` also has column-limited reads for sign-in and link lookups, and writes failed sign-ins and number counters. Supersedes the "three tables" wording in D-006. | Sign-in happens before any tenant context exists |
 | D-017 | The as-on date is entered at upload and applies to the whole file. Negative values are refused. | Spec 7.3 stores it on the sync run as well; one date per file prevents mixed snapshots |
 | D-018 | 90-day password rotation stays as specified and is recorded as an ASVS exception. | Spec section 4.1 is explicit; threat model U-6 |
+| D-019 | Priya's review of 482fcec (verdict: block) is accepted. Findings 1 to 11 are fixed and tested before STAGE-7 and later work is accepted. STAGE-2 is unticked again. | Each finding was proved with SQL or a reproduction |
+| D-020 | The database also enforces admin rights: `app.is_admin` is part of the context and is required for writes to users, invites, roles, plant assignments and support grants. | Section 4.3 requires permissions in the API and by RLS (review finding 8) |
+| D-021 | A soft-deleted company is not readable through a support grant. | Least access; the spec is silent (review finding 18) |
+| D-022 | Password reset links last 30 minutes. | Threat model A-11; the spec is silent and the shorter life is safer |
+| D-023 | Production mail goes through the SES API with the task role, not SMTP credentials. | No long-lived secret to store or rotate |
+| D-024 | Scheduled work arrives as job messages to one worker entry point, `app.jobs.worker`. | One path to secure and test (threat model W-1, W-3) |

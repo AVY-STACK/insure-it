@@ -1,0 +1,228 @@
+# Order follows spec section 3: lint, type-check, unit, API + RLS, e2e, security scans, build images,
+# Trivy, tfsec + checkov. Each job needs the one before it, so any failure blocks merge.
+# Actions are pinned to exact release tags. Replace them with commit SHAs using `make pin-actions`
+# (needs github.com access) before the first protected-branch run.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, "build/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.32"
+  TERRAFORM_VERSION: "1.9.8"
+  CHECKOV_VERSION: "3.4.15"
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.21.2
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.16.1
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6.3.1
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true, cache-dependency-glob: api/uv.lock }
+      - uses: actions/setup-node@v4.4.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: hashicorp/setup-terraform@v3.1.2
+        with: { terraform_version: "${{ env.TERRAFORM_VERSION }}", terraform_wrapper: false }
+      - run: uv sync --frozen
+        working-directory: api
+      - run: uv run ruff check . && uv run ruff format --check .
+        working-directory: api
+      - run: npm ci --ignore-scripts
+        working-directory: web
+      - run: npm run lint && npm run format:check
+        working-directory: web
+      - run: terraform fmt -check -recursive infra
+      - run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold warning - < api/Dockerfile
+      - run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold warning - < web/Dockerfile
+      - run: docker compose config -q
+
+  typecheck:
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6.3.1
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true, cache-dependency-glob: api/uv.lock }
+      - uses: actions/setup-node@v4.4.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: hashicorp/setup-terraform@v3.1.2
+        with: { terraform_version: "${{ env.TERRAFORM_VERSION }}", terraform_wrapper: false }
+      - run: uv sync --frozen && uv run mypy --strict app
+        working-directory: api
+      - run: npm ci --ignore-scripts && npm run typecheck
+        working-directory: web
+      - name: terraform validate
+        run: |
+          for d in infra infra/bootstrap; do
+            (cd "$d" && terraform init -backend=false -input=false && terraform validate)
+          done
+
+  unit:
+    needs: typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env: { PG_PORT: "5432" }
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6.3.1
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true, cache-dependency-glob: api/uv.lock }
+      - uses: actions/setup-node@v4.4.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f api/db/bootstrap.sql
+      - run: uv sync --frozen && uv run pytest -q --ignore=tests/rls
+        working-directory: api
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: web
+
+  api-rls:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env: { PG_PORT: "5432" }
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6.3.1
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true, cache-dependency-glob: api/uv.lock }
+      - run: psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f api/db/bootstrap.sql
+      - name: API and RLS suites with coverage gate (85 percent)
+        run: uv sync --frozen && uv run pytest -q --cov=app --cov-report=term-missing --cov-fail-under=85
+        working-directory: api
+
+  e2e:
+    needs: api-rls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - name: Detect e2e suite
+        id: detect
+        run: |
+          if [ -f tests/e2e/package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::notice::tests/e2e/package.json not found yet; e2e is skipped until the suite exists"; fi
+      - if: steps.detect.outputs.present == 'true'
+        run: docker compose up -d --build --wait --wait-timeout 600
+      - if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-node@v4.4.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: tests/e2e/package-lock.json }
+      - if: steps.detect.outputs.present == 'true'
+        run: npm ci && npx playwright install --with-deps chromium && npx playwright test
+        working-directory: tests/e2e
+      - if: always() && steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4.6.2
+        with: { name: playwright-report, path: tests/e2e/playwright-report, if-no-files-found: ignore, retention-days: 7 }
+      - if: always() && steps.detect.outputs.present == 'true'
+        run: docker compose down -v
+
+  security:
+    needs: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: astral-sh/setup-uv@v6.3.1
+        with: { version: "${{ env.UV_VERSION }}", enable-cache: true, cache-dependency-glob: api/uv.lock }
+      - uses: actions/setup-node@v4.4.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: gitleaks (full history)
+        run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" detect --source /repo --redact --no-banner
+      - name: bandit and pip-audit
+        run: uv sync --frozen && uv run bandit -q -r app -c pyproject.toml && uv run pip-audit
+        working-directory: api
+      - name: npm audit
+        run: npm ci --ignore-scripts && npm audit --audit-level=high
+        working-directory: web
+      - name: OWASP ZAP baseline against the local stack
+        run: |
+          docker compose up -d --build --wait --wait-timeout 600
+          mkdir -p zap-out && chmod 777 zap-out
+          cfg=""; [ -f tests/security/zap-baseline.conf ] && cfg="-c zap-baseline.conf"
+          # -I is not used: warnings stay visible; exit code 1 (fail) breaks the build.
+          docker run --rm --network host -v "$PWD/tests/security:/zap/wrk:ro" -v "$PWD/zap-out:/zap/out" \
+            "$ZAP_IMAGE" zap-baseline.py -t http://localhost:5173 $cfg -r /zap/out/zap.html -J /zap/out/zap.json
+      - if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with: { name: zap-report, path: zap-out, if-no-files-found: ignore, retention-days: 14 }
+      - if: always()
+        run: docker compose down -v
+
+  images:
+    needs: security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, file: api/Dockerfile, target: api }
+          - { name: worker, file: api/Dockerfile, target: worker }
+          - { name: web, file: web/Dockerfile, target: runtime }
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@v3.10.0
+      - name: Build ${{ matrix.name }}
+        uses: docker/build-push-action@v6.15.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          load: true
+          push: false
+          tags: insureit-${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Trivy image scan (high and critical fail the build)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: insureit-${{ matrix.name }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          vuln-type: os,library
+
+  terraform-scan:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - uses: aquasecurity/tfsec-action@v1.0.3
+        with: { working_directory: infra, soft_fail: false }
+      - uses: astral-sh/setup-uv@v6.3.1
+        with: { version: "${{ env.UV_VERSION }}" }
+      - name: checkov
+        run: uvx "checkov==${CHECKOV_VERSION}" -d infra --framework terraform --compact --quiet

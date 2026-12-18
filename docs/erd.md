@@ -23,6 +23,8 @@ Generated from the migrated database at revision 0009. Owner: Vikram Rao, Princi
 | `template_submissions`, and their `documents` | The submitting company and the platform. Not the group, not a sister company | The company submits, the platform reviews |
 | `recovery_codes`, `refresh_tokens`, `notifications`, `user_preferences` | The person only | The person. Anyone who can manage a user may send them a notification |
 | `claim_status_history`, `link_access_log`, `audit_log` | By company access | Insert only |
+| `rate_limit_counters` | Nobody | Database functions only (`fn_rl_*`), keys are HMACs |
+| `idempotency_keys` | The person only | The person |
 | `failed_signins`, `number_counters` | `failed_signins`: the account's tier. `number_counters`: nobody | Database functions only |
 
 ## Links without a foreign key
@@ -683,6 +685,20 @@ erDiagram
     integer year PK
     integer last_no
   }
+  rate_limit_counters {
+    text key PK
+    integer failures
+    timestamptz last_failure_at
+  }
+  idempotency_keys {
+    uuid id PK
+    uuid user_id FK
+    text key
+    bytea fingerprint
+    integer status_code
+    jsonb response
+  }
+  users ||--o{ idempotency_keys : "user_id"
   plants ||--o{ incidents : "plant_id"
   storage_locations ||--o{ incidents : "storage_location_id"
   incidents ||--o{ incident_policies : "incident_id"

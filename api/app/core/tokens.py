@@ -19,8 +19,8 @@ from app.core.config import Settings, get_settings
 ALGORITHM = "HS256"  # pinned: never taken from the token header
 ISSUER = "insure-it-api"
 AUDIENCE = "insure-it-web"
-TokenType = Literal["access", "mfa_pending"]
-MFA_PENDING_MINUTES = 5
+TokenType = Literal["access", "mfa_pending", "password_change"]
+MFA_PENDING_MINUTES = 5  # also the life of a password_change challenge
 REFRESH_COOKIE = "__Host-rt"  # the prefix makes browsers insist on Secure, Path=/ and no Domain
 _REQUIRED = ("exp", "iat", "iss", "aud", "sub", "sid", "typ", "jti")
 _CLOCK_SKEW_SECONDS = 30

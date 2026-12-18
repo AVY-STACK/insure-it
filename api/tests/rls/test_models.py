@@ -20,7 +20,7 @@ from tests.rls.test_base_rls import World, world
 __all__ = ["world"]
 
 # Only the numbering function touches this table.
-UNMAPPED = {"number_counters", "alembic_version"}
+UNMAPPED = {"number_counters", "alembic_version", "rate_limit_counters", "idempotency_keys"}
 TYPES = {
     "Uuid": {"uuid"},
     "Text": {"text"},

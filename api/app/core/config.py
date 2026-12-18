@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 7
     password_max_age_days: int = 90
+    mail_from: str = "Insure-IT <no-reply@insure-it.local>"
+    smtp_host: str = "127.0.0.1"
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_starttls: bool = False
 
     @model_validator(mode="after")
     def _production_is_strict(self) -> Self:

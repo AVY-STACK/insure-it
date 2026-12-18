@@ -1,0 +1,25 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Never commit real values.
+# Secrets: export them in the shell instead of writing them here:
+#   export TF_VAR_google_oauth_client_secret=...   export TF_VAR_microsoft_oauth_client_secret=...
+# AWS credentials come from the shell or a profile (AWS_PROFILE), never from this file.
+
+# Required (spec section 1)
+root_domain          = "insure-it.example.com"
+hosted_zone_id       = "Z0123456789ABCDEFGHIJ"
+mail_domain          = "claims.insure-it.example.com"
+alert_email          = "alerts@example.com"
+platform_admin_email = "platform.admin@example.com"
+platform_admin_name  = "Platform Admin" # optional
+
+# Optional: leave empty to switch the feature off ("Not configured" in the UI)
+google_oauth_client_id    = ""
+microsoft_oauth_client_id = ""
+
+# SES inbound mail in ap-south-1 is not confirmed. Keep false until it is, and never use another region.
+ses_inbound_enabled = false
+
+# Deploy role for GitHub Actions (OIDC). Empty creates none.
+github_repository = ""
+
+# First apply only: create services with zero tasks until images exist, then set back to false.
+initial_deploy = false

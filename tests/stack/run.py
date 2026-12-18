@@ -28,19 +28,18 @@ from pathlib import Path
 os.environ["MOTO_DISABLE_GLOBAL_CORS"] = "1"  # so that the bucket's own CORS rules are what is tested
 
 import asyncpg
-import boto3
-from aiosmtpd.smtp import SMTP
-from botocore.config import Config
+import boto3  # type: ignore[import-untyped]
+from botocore.config import Config  # type: ignore[import-untyped]
 from fake_clamd import FakeClamd
-from mail_sink import MailSink
+from mail_sink import Checks, MailSink
 from moto.server import ThreadedMotoServer
 
 HOST = "127.0.0.1"
 REGION = "ap-south-1"
 ROOT = Path(__file__).resolve().parents[2]
 API = ROOT / "api"
-FILES_BUCKET, INBOUND_BUCKET = "insureit-files", "insureit-inbound-mail"
-QUEUE, DEAD_LETTER_QUEUE = "insureit-jobs", "insureit-jobs-dlq"
+FILES_BUCKET = "insureit-files"
+QUEUES = ("jobs", "mail-events", "inbound-mail")  # as in infra/local/elasticmq.conf
 DATABASE = "insureit"
 # Same defaults as the real services, so local settings match Docker Compose.
 PORTS = {"aws": 5566, "smtp": 1025, "mail-http": 8025, "clamd": 3310, "postgres": 55442}
@@ -84,14 +83,13 @@ class Aws:
             "aws_secret_access_key": "testing",
             "config": Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}, proxies={}),
         }
-        self.queue_url = ""
+        self.queue_urls: dict[str, str] = {}
 
     def start(self) -> None:
         self._server.start()
         s3 = boto3.client("s3", **self._client_args)
-        for bucket in (FILES_BUCKET, INBOUND_BUCKET):
-            s3.create_bucket(Bucket=bucket, CreateBucketConfiguration={"LocationConstraint": REGION})
-            s3.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
+        s3.create_bucket(Bucket=FILES_BUCKET, CreateBucketConfiguration={"LocationConstraint": REGION})
+        s3.put_bucket_versioning(Bucket=FILES_BUCKET, VersioningConfiguration={"Status": "Enabled"})
         rule = {
             "AllowedOrigins": [self._origin],
             "AllowedMethods": ["GET", "PUT"],
@@ -100,16 +98,17 @@ class Aws:
         }
         s3.put_bucket_cors(Bucket=FILES_BUCKET, CORSConfiguration={"CORSRules": [rule]})
         sqs = boto3.client("sqs", **self._client_args)
-        dlq = sqs.create_queue(QueueName=DEAD_LETTER_QUEUE)["QueueUrl"]
-        arn = sqs.get_queue_attributes(QueueUrl=dlq, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
-        policy = f'{{"deadLetterTargetArn":"{arn}","maxReceiveCount":"5"}}'
-        created = sqs.create_queue(QueueName=QUEUE, Attributes={"RedrivePolicy": policy})
-        self.queue_url = created["QueueUrl"]
+        for name in QUEUES:
+            dlq = sqs.create_queue(QueueName=f"{name}-dlq")["QueueUrl"]
+            got = sqs.get_queue_attributes(QueueUrl=dlq, AttributeNames=["QueueArn"])
+            policy = f'{{"deadLetterTargetArn":"{got["Attributes"]["QueueArn"]}","maxReceiveCount":"5"}}'
+            created = sqs.create_queue(QueueName=name, Attributes={"RedrivePolicy": policy})
+            self.queue_urls[name] = created["QueueUrl"]
 
     def check(self) -> None:
         boto3.client("s3", **self._client_args).head_bucket(Bucket=FILES_BUCKET)
         sqs = boto3.client("sqs", **self._client_args)
-        sqs.get_queue_attributes(QueueUrl=self.queue_url, AttributeNames=["QueueArn"])
+        sqs.get_queue_attributes(QueueUrl=self.queue_urls["jobs"], AttributeNames=["QueueArn"])
 
     def stop(self) -> None:
         self._server.stop()
@@ -205,14 +204,17 @@ def app_environment(
         "AWS_EC2_METADATA_DISABLED": "true",
         "INSUREIT_ENV": "local",
         "INSUREIT_APP_ORIGIN": origin,
-        "INSUREIT_AWS_ENDPOINT_URL": aws.url,
-        "INSUREIT_FILES_BUCKET": FILES_BUCKET,
-        "INSUREIT_INBOUND_BUCKET": INBOUND_BUCKET,
-        "INSUREIT_JOBS_QUEUE_URL": aws.queue_url,
+        # Names as in docker-compose.yml.
+        "INSUREIT_S3_BUCKET_FILES": FILES_BUCKET,
+        "INSUREIT_S3_ENDPOINT_URL": aws.url,
+        "INSUREIT_S3_PUBLIC_ENDPOINT_URL": aws.url,
+        "INSUREIT_SQS_ENDPOINT_URL": aws.url,
+        "INSUREIT_SQS_JOBS_QUEUE_URL": aws.queue_urls["jobs"],
+        "INSUREIT_SQS_MAIL_EVENTS_QUEUE_URL": aws.queue_urls["mail-events"],
+        "INSUREIT_CLAMAV_HOST": HOST,
+        "INSUREIT_CLAMAV_PORT": str(ports["clamd"]),
         "INSUREIT_SMTP_HOST": HOST,
         "INSUREIT_SMTP_PORT": str(ports["smtp"]),
-        "INSUREIT_CLAMD_HOST": HOST,
-        "INSUREIT_CLAMD_PORT": str(ports["clamd"]),
         "E2E_MAIL_URL": f"http://{HOST}:{ports['mail-http']}",
         "E2E_S3_URL": f"{aws.url}/{FILES_BUCKET}",
     }
@@ -273,7 +275,7 @@ async def serve(args: argparse.Namespace, ports: dict[str, int]) -> int:
         async def check_aws() -> None:
             await asyncio.to_thread(aws.check)
 
-        checks = {
+        checks: Checks = {
             "aws": check_aws,
             "smtp": lambda: check_smtp(ports["smtp"]),
             "clamd": lambda: check_clamd(ports["clamd"]),
@@ -281,11 +283,7 @@ async def serve(args: argparse.Namespace, ports: dict[str, int]) -> int:
         if postgres:
             checks["postgres"] = postgres.check
         sink = MailSink(checks)
-
-        def smtp() -> SMTP:
-            return sink.smtp()
-
-        smtp_server = await loop.create_server(smtp, HOST, ports["smtp"])
+        smtp_server = await loop.create_server(sink.smtp, HOST, ports["smtp"])
         cleanup.callback(smtp_server.close)
 
         env = app_environment(ports, aws, postgres, args.app_origin)

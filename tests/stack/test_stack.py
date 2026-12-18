@@ -16,14 +16,15 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import asyncpg
-import boto3
+import boto3  # type: ignore[import-untyped]
 import pytest
-from botocore.config import Config
+from botocore.config import Config  # type: ignore[import-untyped]
 from fake_clamd import EICAR
 
 RUN = Path(__file__).with_name("run.py")
 ORIGIN = "http://localhost:5173"
 Env = dict[str, str]
+PDF = {"Content-Type": "application/pdf"}  # urllib's default is a form type, which moto parses away
 
 
 def start(tmp: Path, *args: str) -> tuple[subprocess.Popen[str], Env]:
@@ -62,7 +63,7 @@ def aws(env: Env, service: str):  # type: ignore[no-untyped-def]
 
 
 def clamd(env: Env, command: bytes, chunks: list[bytes] | None = None) -> bytes:
-    with socket.create_connection((env["INSUREIT_CLAMD_HOST"], int(env["INSUREIT_CLAMD_PORT"])), 10) as s:
+    with socket.create_connection((env["INSUREIT_CLAMAV_HOST"], int(env["INSUREIT_CLAMAV_PORT"])), 10) as s:
         s.sendall(command)
         if chunks is not None:
             for c in chunks:
@@ -172,8 +173,8 @@ def test_mail_unknown_message_is_404(env: Env) -> None:
 
 def test_presigned_put_then_get(env: Env) -> None:
     s3 = aws(env, "s3")
-    where = {"Bucket": env["INSUREIT_FILES_BUCKET"], "Key": "quarantine/g/1/c/2/x"}
-    http(s3.generate_presigned_url("put_object", where, 300), "PUT", b"hello")
+    where = {"Bucket": env["INSUREIT_S3_BUCKET_FILES"], "Key": "quarantine/g/1/c/2/x"}
+    http(s3.generate_presigned_url("put_object", where, 300), "PUT", b"hello", PDF)
     assert http(s3.generate_presigned_url("get_object", where, 300)).read() == b"hello"
 
 
@@ -184,7 +185,8 @@ def test_bucket_cors_allows_only_the_app_origin(env: Env) -> None:
             allowed = http(env["E2E_S3_URL"] + "/quarantine/x", "OPTIONS", headers=headers).headers
         except urllib.error.HTTPError as error:
             allowed = error.headers
-        return allowed.get("Access-Control-Allow-Origin")
+        value: str | None = allowed.get("Access-Control-Allow-Origin")
+        return value
 
     assert preflight(ORIGIN) == ORIGIN
     assert preflight("http://evil.test") != "http://evil.test"
@@ -193,7 +195,7 @@ def test_bucket_cors_allows_only_the_app_origin(env: Env) -> None:
 def test_known_gap_moto_ignores_presigned_expiry_and_signature(env: Env) -> None:
     """Records why expiry cannot be proven here. If moto starts checking, update docs/test-plan.md."""
     s3 = aws(env, "s3")
-    where = {"Bucket": env["INSUREIT_FILES_BUCKET"], "Key": "g/1/c/2/gap"}
+    where = {"Bucket": env["INSUREIT_S3_BUCKET_FILES"], "Key": "g/1/c/2/gap"}
     s3.put_object(**where, Body=b"still served")
     url = s3.generate_presigned_url("get_object", where, 1)
     time.sleep(2.1)
@@ -202,7 +204,7 @@ def test_known_gap_moto_ignores_presigned_expiry_and_signature(env: Env) -> None
 
 
 def test_queue_delivers_and_moves_poison_messages_to_the_dlq(env: Env) -> None:
-    sqs, url = aws(env, "sqs"), env["INSUREIT_JOBS_QUEUE_URL"]
+    sqs, url = aws(env, "sqs"), env["INSUREIT_SQS_JOBS_QUEUE_URL"]
     sqs.send_message(QueueUrl=url, MessageBody="poison")
     for _ in range(5):
         got = sqs.receive_message(QueueUrl=url, VisibilityTimeout=0)["Messages"]
@@ -247,9 +249,9 @@ def _listening(port: int) -> bool:
 def test_signal_stops_everything_it_started_and_nothing_else(tmp_path: Path, env: Env, sig: int) -> None:
     proc, mine = start(tmp_path)
     idle = socket.create_connection(
-        ("127.0.0.1", int(mine["INSUREIT_CLAMD_PORT"]))
+        ("127.0.0.1", int(mine["INSUREIT_CLAMAV_PORT"]))
     )  # must not block shutdown
-    ports = [_pg_port(mine), *(int(mine[f"INSUREIT_{n}_PORT"]) for n in ("SMTP", "CLAMD"))]
+    ports = [_pg_port(mine), *(int(mine[f"INSUREIT_{n}_PORT"]) for n in ("SMTP", "CLAMAV"))]
     ports += [int(mine[k].split(":")[2].split("/")[0]) for k in ("AWS_ENDPOINT_URL", "E2E_MAIL_URL")]
     assert all(map(_listening, ports))
     proc.send_signal(sig)
