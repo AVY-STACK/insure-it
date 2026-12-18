@@ -14,6 +14,7 @@ MIN_LENGTH = 12
 MAX_LENGTH = 128  # bounds hashing work for an oversized submission
 _COMMON = ("password", "welcome", "qwerty", "letmein", "insureit", "admin123", "123456")
 _MIN_TOKEN = 4
+_LEET = str.maketrans("013457@$", "oleastas")
 
 # argon2-cffi defaults are argon2id with the RFC 9106 low-memory profile (t=3, m=64 MiB, p=4).
 _hasher = PasswordHasher()
@@ -56,14 +57,14 @@ def validate_complexity(password: str, *, personal: Sequence[str] = ()) -> list[
         problems.append("needs_lowercase")
     if not re.search(r"[A-Z]", password):
         problems.append("needs_uppercase")
-    if not re.search(r"\d", password):
+    if not re.search(r"[0-9]", password):
         problems.append("needs_digit")
     if not re.search(r"[^A-Za-z0-9]", password):
         problems.append("needs_symbol")
-    if re.search(r"(.)\1{3,}", password):
+    if re.search(r"(.)\1{3,}", password, re.IGNORECASE):
         problems.append("repeated_characters")
     low = password.lower()
-    if any(w in low for w in _COMMON):
+    if any(w in low or w in low.translate(_LEET) for w in _COMMON):
         problems.append("too_common")
     parts = (t for item in personal for t in re.split(r"[^a-z0-9]+", item.lower()) if len(t) >= _MIN_TOKEN)
     if any(t in low for t in parts):

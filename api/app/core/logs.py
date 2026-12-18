@@ -37,7 +37,11 @@ _EMAIL = re.compile(r"[^\s@/]+@[^\s@/]+")
 _JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]*")
 _LONG_SECRET = re.compile(r"[A-Za-z0-9_\-]{32,}")
 _MAX_LEN = 200
-_STD = frozenset(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message", "asctime", "taskName"}
+_STD = frozenset(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {
+    "message",
+    "asctime",
+    "taskName",
+}
 Scalar = str | int | float | bool | None
 
 
@@ -68,7 +72,9 @@ class JsonFormatter(logging.Formatter):
         }
         # `msg` is only trusted as an event name: a fixed token with no arguments to interpolate.
         raw = record.msg
-        out["event"] = raw if isinstance(raw, str) and not record.args and _EVENT.match(raw) else "unstructured"
+        out["event"] = (
+            raw if isinstance(raw, str) and not record.args and _EVENT.match(raw) else "unstructured"
+        )
         for key, value in record.__dict__.items():
             if key in ALLOWED_FIELDS and key not in _STD:
                 out[key] = scrub(key, value)

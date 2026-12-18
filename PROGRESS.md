@@ -4,7 +4,7 @@ Ticked = tests pass and every done criterion was met. `[~]` = built, but a crite
 
 - [ ] **STAGE-1** Repo, tooling, Docker Compose, CI skeleton, pre-commit
   - Done when: `docker compose up` healthy; CI green on empty app
-- [ ] **STAGE-2** Database base: roles, migrations, RLS helper functions, audit log, soft delete, encryption utilities
+- [x] **STAGE-2** Database base: roles, migrations, RLS helper functions, audit log, soft delete, encryption utilities
   - Done when: Migration up/down clean; RLS helper unit tests pass
 - [ ] **STAGE-3** Tenancy, users, auth (sign-in dropdown, alias, eye icon, MFA, tokens, invites, domains, pause, subscriptions)
   - Done when: Auth test suite passes; RLS suite for tenancy tables passes

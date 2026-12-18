@@ -41,6 +41,29 @@ def policy(name: str, read: str, write: str) -> None:
 CAN_READ = "company_id = ANY ((SELECT fn_readable_companies())::uuid[])"
 CAN_WRITE = "company_id = ANY ((SELECT fn_writable_companies())::uuid[])"
 
+# Plant-restricted users see a policy through its coverage lines only, and never change one.
+UNRESTRICTED = "coalesce(current_setting('app.plant_ids', true), '') = '*'"
+POLICY_WRITE = f"{CAN_WRITE} AND {UNRESTRICTED}"
+
+
+def via_policy() -> tuple[str, str]:
+    """Read and write expressions for the children of a policy."""
+    return (
+        f"{CAN_READ} AND ({UNRESTRICTED} OR EXISTS (SELECT 1 FROM policies p WHERE p.id = policy_id))",  # noqa: S608
+        POLICY_WRITE,
+    )
+
+
+def user_scope(company: str, alias: str = "users") -> str:
+    """Who may see or change a person: company users follow company access, the rest follow their tier."""
+    a = alias
+    return (
+        f"(({a}.tier = 'company' AND {a}.{company})"
+        f" OR ({a}.tier = 'group' AND (app_tier() = 'platform'"
+        f" OR (app_tier() = 'group' AND {a}.group_id = app_group_id())))"
+        f" OR ({a}.tier = 'platform' AND app_tier() = 'platform'))"
+    )
+
 
 def guard(name: str, trigger: str, when: str, message: str) -> None:
     """Refuse an update when the condition on OLD and NEW holds."""
@@ -97,6 +120,7 @@ def tenant_table(
     parent: bool = False,
     refs: dict[str, str] | None = None,
     plant_refs: dict[str, str] | None = None,
+    plant_from: str | None = None,
     shared: dict[str, str] | None = None,
     policies: tuple[str, str] | None = None,
 ) -> None:
@@ -106,6 +130,7 @@ def tenant_table(
     parent: other tables refer to this one.
     refs: column to tenant table, keyed (column, company_id), so a parent of another company is impossible.
     plant_refs: the same, keyed (column, plant_id, company_id).
+    plant_from: the plant_refs column whose parent supplies plant_id; a trigger copies it on insert.
     shared: column to platform table. policies: read and write expressions replacing the standard ones.
     """
     refs, plant_refs, shared = dict(refs or {}), plant_refs or {}, shared or {}
@@ -130,6 +155,11 @@ def tenant_table(
         op.execute(f"CREATE INDEX ix_{name}_{col} ON {name} ({col})")
     secure(name, touch=False)
     stamp(name)
+    if plant_from:
+        op.execute(
+            f"CREATE TRIGGER trg_plant BEFORE INSERT ON {name} FOR EACH ROW"
+            f" EXECUTE FUNCTION fn_plant_from_parent('{plant_refs[plant_from]}', '{plant_from}')"
+        )
     guard(
         name,
         "tenant",

@@ -9,38 +9,47 @@ from app.modules.data_uploads.exports import (
     blank_template_xlsx,
     current_data_xlsx,
     error_report_xlsx,
-    neutralise_cell,
+    neutralise_text,
 )
 from app.modules.data_uploads.feeds import get_feed
 from app.modules.data_uploads.readers import read_table
 from app.modules.data_uploads.source import FeedSource, RowLoader, SapApiSource, UploadSource
-from app.modules.data_uploads.validation import Accepted, Rejected, RowError, ValidationContext, validate_upload
+from app.modules.data_uploads.validation import (
+    Accepted,
+    Rejected,
+    Row,
+    RowError,
+    ValidationContext,
+    validate_upload,
+)
 from tests.data_uploads.helpers import INVENTORY_HEADERS
 
 INV = get_feed("inventory")
 
 
-@pytest.mark.parametrize("raw", ["=1+1", "+1", "-1", "@SUM(A1)", "\t=x", "\r=x", "  =x"])
+@pytest.mark.parametrize("raw", ["=1+1", "+cmd", "-1+2", "@SUM(A1)", "\t=x", "\r=x", "  =x"])
 def test_neutralise_prefixes_dangerous_starts(raw: str) -> None:
-    assert neutralise_cell(raw).startswith("'")
+    assert neutralise_text(raw).startswith("'")
 
 
-@pytest.mark.parametrize("raw", ["", "abc", "1000", "a=b"])
+@pytest.mark.parametrize("raw", ["", "abc", "1000", "a=b", "-1250.50"])
 def test_neutralise_leaves_safe_text(raw: str) -> None:
-    assert neutralise_cell(raw) == raw
+    assert neutralise_text(raw) == raw
 
 
 def test_error_report_is_formula_safe_and_complete() -> None:
     errs = (
-        RowError(row=2, column="material", code="invalid_text", message="bad", value="=HYPERLINK(\"http://x\")"),
+        RowError(
+            row=2, column="material", code="invalid_text", message="bad", value='=HYPERLINK("http://x")'
+        ),
         RowError(row=3, column=None, code="duplicate", message="-dup of row 2", value=None),
     )
     wb = load_workbook(io.BytesIO(error_report_xlsx(INV, errs, truncated=True)))
     ws = wb["Errors"]
     rows = list(ws.iter_rows(values_only=True))
     assert rows[0] == ("Row", "Column", "Code", "Message", "Value")
-    assert rows[1][0] == 2 and rows[1][4].startswith("'=")
-    assert rows[2][3].startswith("'-")
+    assert rows[1][0] == 2 and str(rows[1][4]).startswith("'=")
+    assert str(rows[2][3]).startswith("'-")
     assert any("truncated" in str(c).lower() for r in rows for c in r if c)
     for row in ws.iter_rows():
         assert all(c.data_type != "f" for c in row)
@@ -60,7 +69,7 @@ def test_template_round_trips_through_reader_and_mapping() -> None:
 
 
 def test_current_data_same_layout_formula_safe_and_reloadable() -> None:
-    rows = [
+    rows: list[Row] = [
         {
             "plant_code": "1000",
             "storage_location_code": "S1",

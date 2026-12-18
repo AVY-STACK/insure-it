@@ -1,4 +1,4 @@
-from app.modules.data_uploads.feeds import ColumnType, FEEDS, columns_json, get_feed
+from app.modules.data_uploads.feeds import FEEDS, ColumnType, columns_json, get_feed
 
 
 def test_three_feeds_versioned() -> None:
@@ -22,14 +22,27 @@ def test_inventory_columns_follow_spec_7_3() -> None:
 
 def test_assets_columns_follow_spec_7_3() -> None:
     by = {c.name: c for c in get_feed("assets").columns}
-    assert list(by) == ["plant_code", "erp_asset_no", "asset_class", "description", "acquisition_value", "book_value"]
+    assert list(by) == [
+        "plant_code",
+        "erp_asset_no",
+        "asset_class",
+        "description",
+        "acquisition_value",
+        "book_value",
+    ]
     assert by["acquisition_value"].type is ColumnType.MONEY
     assert by["book_value"].type is ColumnType.MONEY
 
 
 def test_org_columns_cover_plants_and_storage_locations() -> None:
     names = [c.name for c in get_feed("org").columns]
-    assert names == ["plant_code", "plant_name", "plant_address", "storage_location_code", "storage_location_name"]
+    assert names == [
+        "plant_code",
+        "plant_name",
+        "plant_address",
+        "storage_location_code",
+        "storage_location_name",
+    ]
 
 
 def test_columns_json_matches_upload_templates_shape() -> None:
