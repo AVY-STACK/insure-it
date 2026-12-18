@@ -1,0 +1,6 @@
+dist
+coverage
+package-lock.json
+src/lib/api/schema.gen.ts
+src/theme
+public/brand
