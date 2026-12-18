@@ -1,0 +1,209 @@
+"""Base: context helpers, tenancy roots, support grants, RLS functions, audit log, data keys."""
+
+from migrations.helpers import BASE, drop, policy, run, secure
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+FUNCTIONS = """
+CREATE FUNCTION fn_touch() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN NEW.updated_at := now(); RETURN NEW; END $$
+--;
+CREATE FUNCTION app_tier() RETURNS text LANGUAGE sql STABLE AS
+$$ SELECT nullif(current_setting('app.tier', true), '') $$
+--;
+CREATE FUNCTION app_user_id() RETURNS uuid LANGUAGE sql STABLE AS
+$$ SELECT nullif(current_setting('app.user_id', true), '')::uuid $$
+--;
+CREATE FUNCTION app_group_id() RETURNS uuid LANGUAGE sql STABLE AS
+$$ SELECT nullif(current_setting('app.group_id', true), '')::uuid $$
+--;
+CREATE FUNCTION app_company_id() RETURNS uuid LANGUAGE sql STABLE AS
+$$ SELECT nullif(current_setting('app.company_id', true), '')::uuid $$
+"""
+
+ACCESS = """
+CREATE FUNCTION fn_group_of(p_company uuid) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS
+$$ SELECT group_id FROM public.companies WHERE id = p_company $$
+--;
+CREATE FUNCTION fn_has_grant(p_company uuid, p_write boolean) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.support_grants g JOIN public.companies c ON c.id = p_company
+    WHERE g.group_id = c.group_id AND (g.scope = 'group' OR g.company_id = c.id)
+      AND g.revoked_at IS NULL AND g.deleted_at IS NULL
+      AND g.starts_at <= clock_timestamp() AND g.ends_at > clock_timestamp()
+      AND (NOT p_write OR g.mode = 'read_write')) $$
+--;
+CREATE FUNCTION fn_can_read_company(p_company uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT CASE public.app_tier()
+    WHEN 'company' THEN p_company = public.app_company_id()
+    WHEN 'group' THEN public.fn_group_of(p_company) = public.app_group_id()
+    WHEN 'platform' THEN public.fn_has_grant(p_company, false)
+    ELSE false END $$
+--;
+CREATE FUNCTION fn_can_write_company(p_company uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT CASE public.app_tier()
+    WHEN 'platform' THEN public.fn_has_grant(p_company, true)
+    ELSE public.fn_can_read_company(p_company) END $$
+--;
+CREATE FUNCTION fn_plant_allowed(p_plant uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE coalesce(current_setting('app.plant_ids', true), '')
+    WHEN '*' THEN true WHEN '' THEN false
+    ELSE p_plant = ANY (current_setting('app.plant_ids', true)::uuid[]) END $$
+"""
+
+
+def upgrade() -> None:
+    run(FUNCTIONS)
+    run(f"""
+CREATE TABLE groups ({BASE},
+  name text NOT NULL, alias text NOT NULL UNIQUE CHECK (alias ~ '^[A-Z0-9]{{1,10}}$'),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  is_demo boolean NOT NULL DEFAULT false)
+--;
+CREATE TABLE companies ({BASE},
+  group_id uuid NOT NULL REFERENCES groups(id), name text NOT NULL,
+  alias text NOT NULL UNIQUE CHECK (alias ~ '^[A-Z0-9]{{1,10}}$'), erp_type text,
+  paused boolean NOT NULL DEFAULT false, pause_reason text, paused_by uuid, paused_at timestamptz,
+  is_demo boolean NOT NULL DEFAULT false, CHECK (NOT paused OR pause_reason IS NOT NULL))
+--;
+CREATE INDEX ix_companies_group ON companies (group_id)
+--;
+CREATE TABLE support_grants ({BASE},
+  scope text NOT NULL CHECK (scope IN ('group','company')),
+  group_id uuid NOT NULL REFERENCES groups(id), company_id uuid REFERENCES companies(id),
+  mode text NOT NULL CHECK (mode IN ('read_only','read_write')),
+  starts_at timestamptz NOT NULL DEFAULT now(), ends_at timestamptz NOT NULL,
+  reason text NOT NULL CHECK (length(trim(reason)) > 0), granted_by uuid NOT NULL,
+  revoked_at timestamptz, revoked_by uuid,
+  CHECK ((scope = 'company') = (company_id IS NOT NULL)),
+  CHECK (ends_at > starts_at AND ends_at <= starts_at + interval '30 days'))
+--;
+CREATE INDEX ix_grants_group ON support_grants (group_id, ends_at)
+--;
+CREATE INDEX ix_grants_company ON support_grants (company_id)
+--;
+CREATE FUNCTION fn_alias_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF NEW.alias <> OLD.alias THEN RAISE EXCEPTION 'alias is immutable'; END IF; RETURN NEW; END $$
+--;
+CREATE TRIGGER trg_alias BEFORE UPDATE ON groups FOR EACH ROW EXECUTE FUNCTION fn_alias_immutable()
+--;
+CREATE TRIGGER trg_alias BEFORE UPDATE ON companies FOR EACH ROW EXECUTE FUNCTION fn_alias_immutable()
+""")
+    run(ACCESS)
+    # The helpers read through forced RLS as app_definer, which has narrow read policies and no login.
+    for t in ("groups", "companies", "support_grants"):
+        secure(t)
+        run(
+            f"GRANT SELECT ON {t} TO app_definer\n--;\n"
+            f"CREATE POLICY p_definer ON {t} FOR SELECT TO app_definer USING (true)"
+        )
+    run("GRANT CREATE ON SCHEMA public TO app_definer")
+    for f in (
+        "fn_group_of(uuid)",
+        "fn_has_grant(uuid, boolean)",
+        "fn_can_read_company(uuid)",
+        "fn_can_write_company(uuid)",
+    ):
+        run(f"ALTER FUNCTION {f} OWNER TO app_definer")
+    run("REVOKE CREATE ON SCHEMA public FROM app_definer")
+    policy("groups", "app_tier() = 'platform' OR id = app_group_id()", "app_tier() = 'platform'")
+    policy(
+        "companies",
+        "app_tier() = 'platform' OR (app_tier() = 'group' AND group_id = app_group_id())"
+        " OR (app_tier() = 'company' AND id = app_company_id())",
+        "(app_tier() = 'group' AND group_id = app_group_id())"
+        " OR (app_tier() = 'company' AND id = app_company_id() AND group_id = app_group_id())",
+    )
+    in_scope = (
+        "(app_tier() = 'group' AND group_id = app_group_id()"
+        " AND (company_id IS NULL OR fn_group_of(company_id) = group_id))"
+        " OR (app_tier() = 'company' AND company_id = app_company_id() AND group_id = app_group_id())"
+    )
+    policy("support_grants", f"app_tier() = 'platform' OR {in_scope}", in_scope)
+
+    run("""
+CREATE TABLE audit_log (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  actor_id uuid, actor_tier text, support_session boolean NOT NULL DEFAULT false,
+  group_id uuid, company_id uuid, action text NOT NULL, entity_type text NOT NULL, entity_id uuid,
+  before jsonb, after jsonb, ip inet, request_id uuid)
+--;
+CREATE INDEX ix_audit_company ON audit_log (company_id, at DESC, id)
+--;
+CREATE INDEX ix_audit_group ON audit_log (group_id, at DESC, id)
+--;
+CREATE FUNCTION fn_audit_append_only() RETURNS trigger LANGUAGE plpgsql AS
+$$ BEGIN RAISE EXCEPTION 'audit_log is append-only'; END $$
+--;
+CREATE TRIGGER trg_append_only BEFORE UPDATE OR DELETE ON audit_log
+  FOR EACH ROW EXECUTE FUNCTION fn_audit_append_only()
+--;
+CREATE TRIGGER trg_no_truncate BEFORE TRUNCATE ON audit_log
+  FOR EACH STATEMENT EXECUTE FUNCTION fn_audit_append_only()
+--;
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY
+--;
+ALTER TABLE audit_log FORCE ROW LEVEL SECURITY
+--;
+GRANT SELECT, INSERT ON audit_log TO app_user, app_worker
+--;
+CREATE POLICY p_read ON audit_log FOR SELECT TO app_user, app_worker USING (
+  CASE app_tier()
+    WHEN 'platform' THEN company_id IS NULL OR fn_can_read_company(company_id)
+    WHEN 'group' THEN group_id = app_group_id() AND actor_tier IN ('group','company')
+    WHEN 'company' THEN company_id = app_company_id() AND actor_tier = 'company'
+    ELSE false END)
+--;
+CREATE POLICY p_insert ON audit_log FOR INSERT TO app_user, app_worker WITH CHECK (
+  actor_id IS NOT DISTINCT FROM app_user_id() AND actor_tier IS NOT DISTINCT FROM app_tier()
+  AND (app_tier() IS NULL OR app_tier() = 'platform'
+    OR (app_tier() = 'group' AND group_id = app_group_id())
+    OR (app_tier() = 'company' AND company_id = app_company_id() AND group_id = app_group_id())))
+--;
+CREATE TABLE data_keys (
+  scope_id uuid PRIMARY KEY, scope text NOT NULL CHECK (scope IN ('platform','group','company')),
+  wrapped_key bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())
+--;
+ALTER TABLE data_keys ENABLE ROW LEVEL SECURITY
+--;
+ALTER TABLE data_keys FORCE ROW LEVEL SECURITY
+--;
+GRANT SELECT, INSERT ON data_keys TO app_user, app_worker
+--;
+CREATE FUNCTION fn_key_allowed(p_scope text, p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE p_scope WHEN 'company' THEN fn_can_read_company(p_id)
+    WHEN 'group' THEN app_tier() = 'platform' OR p_id = app_group_id()
+    ELSE app_tier() = 'platform' END $$
+--;
+CREATE POLICY p_read ON data_keys FOR SELECT TO app_user, app_worker USING (fn_key_allowed(scope, scope_id))
+--;
+CREATE POLICY p_insert ON data_keys FOR INSERT TO app_user, app_worker
+  WITH CHECK (fn_key_allowed(scope, scope_id))
+""")
+
+
+def downgrade() -> None:
+    drop("data_keys", "audit_log", "support_grants", "companies", "groups")
+    for f in (
+        "fn_key_allowed(text, uuid)",
+        "fn_audit_append_only()",
+        "fn_plant_allowed(uuid)",
+        "fn_can_write_company(uuid)",
+        "fn_can_read_company(uuid)",
+        "fn_has_grant(uuid, boolean)",
+        "fn_group_of(uuid)",
+        "fn_alias_immutable()",
+        "app_company_id()",
+        "app_group_id()",
+        "app_user_id()",
+        "app_tier()",
+        "fn_touch()",
+    ):
+        run(f"DROP FUNCTION {f}")

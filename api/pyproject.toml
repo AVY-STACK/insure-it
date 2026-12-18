@@ -1,0 +1,39 @@
+[project]
+name = "insure-it-api"
+version = "1.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi", "uvicorn[standard]", "pydantic[email]", "pydantic-settings",
+  "sqlalchemy[asyncio]", "asyncpg", "alembic", "argon2-cffi", "pyjwt", "pyotp",
+  "cryptography", "aioboto3", "httpx", "jinja2", "weasyprint", "openpyxl",
+  "aiosmtplib", "apscheduler", "python-multipart",
+]
+
+[dependency-groups]
+dev = [
+  "pytest", "pytest-asyncio", "pytest-cov", "ruff", "mypy", "bandit", "pip-audit",
+  "moto[server,s3,sqs]", "aiosmtpd", "pypdf", "pre-commit", "types-openpyxl",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "C4", "SIM", "RUF"]
+ignore = ["B008", "RUF012"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+[[tool.mypy.overrides]]
+module = ["asyncpg.*", "aioboto3.*", "weasyprint.*", "apscheduler.*", "moto.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
