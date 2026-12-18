@@ -19,7 +19,10 @@ def test_suggest_prefills_exact_names_and_ignores_unknown() -> None:
 
 
 def test_apply_identity_mapping() -> None:
-    t = read_table(csv_bytes("plant_code,storage_location_code,category,material,quantity,value\n1000,S1,RM,M1,1,2\n"), "f.csv")
+    t = read_table(
+        csv_bytes("plant_code,storage_location_code,category,material,quantity,value\n1000,S1,RM,M1,1,2\n"),
+        "f.csv",
+    )
     m = apply_mapping(t, INV, IDENT)
     assert m.rows[0].number == 2
     assert m.rows[0].values["plant_code"] == "1000"

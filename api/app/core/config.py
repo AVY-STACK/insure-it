@@ -5,14 +5,17 @@ from typing import Literal, Self
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
+MIN_SECRET_BYTES = 32
+_TLS_MODES = frozenset({"require", "verify-ca", "verify-full", "true"})
 DEV_SECRET = "dev-only-secret-change-me-0123456789abcdef"  # noqa: S105  # nosec B105
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INSUREIT_", extra="ignore")
 
-    env: Literal["local", "test", "production"] = "local"
+    env: Literal["local", "test", "production"]  # no default: an unset environment must fail, not fall open
     database_url: str = "postgresql+asyncpg://app_user@127.0.0.1:55432/insureit"
     worker_database_url: str = "postgresql+asyncpg://app_worker@127.0.0.1:55432/insureit"
     owner_database_url: str = "postgresql+asyncpg://app_owner@127.0.0.1:55432/insureit"
@@ -27,15 +30,25 @@ class Settings(BaseSettings):
     password_max_age_days: int = 90
 
     @model_validator(mode="after")
-    def _no_dev_secrets_in_production(self) -> Self:
-        if self.env == "production":
-            for name in ("jwt_secret", "hmac_secret"):
-                if getattr(self, name).get_secret_value() == DEV_SECRET:
-                    raise ValueError(f"{name} must be set in production")
-            if not self.kms_key_id:
-                raise ValueError("kms_key_id must be set in production")
-            if self.aws_region != "ap-south-1":
-                raise ValueError("data must stay in ap-south-1")
+    def _production_is_strict(self) -> Self:
+        if self.env != "production":
+            return self
+        secrets = {n: getattr(self, n).get_secret_value() for n in ("jwt_secret", "hmac_secret")}
+        for name, value in secrets.items():
+            if value == DEV_SECRET or len(value.encode()) < MIN_SECRET_BYTES:
+                raise ValueError(f"{name} must be a strong secret of at least {MIN_SECRET_BYTES} bytes")
+        if len(set(secrets.values())) != len(secrets):
+            raise ValueError("jwt_secret and hmac_secret must differ")
+        if not self.kms_key_id:
+            raise ValueError("kms_key_id must be set in production")
+        if self.aws_region != "ap-south-1":
+            raise ValueError("data must stay in ap-south-1")
+        if not self.app_origin.startswith("https://"):
+            raise ValueError("app_origin must be https in production")
+        for name in ("database_url", "worker_database_url", "owner_database_url"):
+            query = make_url(getattr(self, name)).query
+            if str(query.get("ssl", query.get("sslmode", ""))) not in _TLS_MODES:
+                raise ValueError(f"{name} must require TLS")
         return self
 
 

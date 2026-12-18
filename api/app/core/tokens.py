@@ -1,25 +1,29 @@
-"""Access tokens (JWT, 15 minutes), refresh tokens (random, stored hashed) and the refresh cookie."""
+"""JWTs (access 15 minutes, mfa_pending 5 minutes), refresh tokens (random, stored hashed), refresh cookie.
+
+Tokens carry identifiers only (user, session, type). Tier, group, company, roles and plants are loaded
+from the database on every request and never taken from the token."""
 
 import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import cast, get_args
+from typing import Literal, get_args
 from uuid import UUID, uuid4
 
 import jwt
 from fastapi import Response
 
 from app.core.config import Settings, get_settings
-from app.core.context import Tier
 
 ALGORITHM = "HS256"  # pinned: never taken from the token header
 ISSUER = "insure-it-api"
 AUDIENCE = "insure-it-web"
-REFRESH_COOKIE = "insureit_refresh"
-REFRESH_COOKIE_PATH = "/api/v1/auth"  # sent to the auth endpoints only
-_REQUIRED = ("exp", "iat", "iss", "aud", "sub", "jti", "sid", "tier")
+TokenType = Literal["access", "mfa_pending"]
+MFA_PENDING_MINUTES = 5
+REFRESH_COOKIE = "__Host-rt"  # the prefix makes browsers insist on Secure, Path=/ and no Domain
+_REQUIRED = ("exp", "iat", "iss", "aud", "sub", "sid", "typ", "jti")
+_CLOCK_SKEW_SECONDS = 30
 
 
 class TokenError(Exception):
@@ -27,43 +31,38 @@ class TokenError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class AccessClaims:
+class TokenClaims:
     user_id: UUID
-    session_id: UUID  # the refresh-token family this access token belongs to
-    tier: Tier
-    group_id: UUID | None
-    company_id: UUID | None
+    session_id: UUID
+    typ: TokenType
     token_id: UUID
     issued_at: datetime
     expires_at: datetime
 
 
-def issue_access_token(
+def issue_token(
     *,
     user_id: UUID,
     session_id: UUID,
-    tier: Tier,
-    group_id: UUID | None = None,
-    company_id: UUID | None = None,
+    typ: TokenType = "access",
     settings: Settings | None = None,
     now: datetime | None = None,
 ) -> str:
+    """`access` lives access_token_minutes (15). `mfa_pending` is the step-one token: 5 minutes, and
+    accepted only by the MFA routes."""
     s = settings or get_settings()
     issued = now or datetime.now(UTC)
+    minutes = s.access_token_minutes if typ == "access" else MFA_PENDING_MINUTES
     payload: dict[str, str | int] = {
         "iss": ISSUER,
         "aud": AUDIENCE,
         "sub": str(user_id),
         "sid": str(session_id),
-        "tier": tier,
+        "typ": typ,
         "jti": str(uuid4()),
         "iat": int(issued.timestamp()),
-        "exp": int((issued + timedelta(minutes=s.access_token_minutes)).timestamp()),
+        "exp": int((issued + timedelta(minutes=minutes)).timestamp()),
     }
-    if group_id:
-        payload["gid"] = str(group_id)
-    if company_id:
-        payload["cid"] = str(company_id)
     return jwt.encode(payload, s.jwt_secret.get_secret_value(), algorithm=ALGORITHM)
 
 
@@ -76,17 +75,19 @@ def _uuid(value: object) -> UUID:
         raise TokenError("claim format") from exc
 
 
-def _optional_uuid(value: object) -> UUID | None:
-    return None if value is None else _uuid(value)
+def _int(value: object) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise TokenError("claim type")
+    return value
 
 
-def verify_access_token(
-    token: str, *, settings: Settings | None = None, now: datetime | None = None
-) -> AccessClaims:
+def verify_token(
+    token: str, expected: TokenType, *, settings: Settings | None = None, now: datetime | None = None
+) -> TokenClaims:
+    """Every route states the type it accepts: `access` for normal routes, `mfa_pending` for MFA routes."""
     s = settings or get_settings()
     try:
-        header = jwt.get_unverified_header(token)
-        if header.get("alg") != ALGORITHM:
+        if jwt.get_unverified_header(token).get("alg") != ALGORITHM:
             raise TokenError("algorithm")
         claims = jwt.decode(
             token,
@@ -94,27 +95,25 @@ def verify_access_token(
             algorithms=[ALGORITHM],
             issuer=ISSUER,
             audience=AUDIENCE,
-            options={"require": list(_REQUIRED), "verify_exp": False},  # expiry is checked below, against `now`
+            # Expiry is checked below against `now`, so tests and callers can pin the clock.
+            options={"require": list(_REQUIRED), "verify_exp": False, "verify_iat": False},
         )
     except jwt.PyJWTError as exc:
         raise TokenError("invalid") from exc
-    exp, iat = claims["exp"], claims["iat"]
-    if not isinstance(exp, int) or not isinstance(iat, int) or isinstance(exp, bool) or isinstance(iat, bool):
-        raise TokenError("claim type")
+    typ = claims["typ"]
+    if typ not in get_args(TokenType) or typ != expected:
+        raise TokenError("type")
+    exp, iat = _int(claims["exp"]), _int(claims["iat"])
     at = (now or datetime.now(UTC)).timestamp()
+    limit = (s.access_token_minutes if typ == "access" else MFA_PENDING_MINUTES) * 60
     if exp <= at:
         raise TokenError("expired")
-    if iat > at + 30 or exp - iat > s.access_token_minutes * 60:
+    if iat > at + _CLOCK_SKEW_SECONDS or exp - iat > limit:
         raise TokenError("lifetime")
-    tier = claims["tier"]
-    if tier not in get_args(Tier):
-        raise TokenError("tier")
-    return AccessClaims(
+    return TokenClaims(
         user_id=_uuid(claims["sub"]),
         session_id=_uuid(claims["sid"]),
-        tier=cast(Tier, tier),
-        group_id=_optional_uuid(claims.get("gid")),
-        company_id=_optional_uuid(claims.get("cid")),
+        typ=expected,
         token_id=_uuid(claims["jti"]),
         issued_at=datetime.fromtimestamp(iat, UTC),
         expires_at=datetime.fromtimestamp(exp, UTC),
@@ -122,12 +121,12 @@ def verify_access_token(
 
 
 def new_refresh_token() -> str:
-    return secrets.token_urlsafe(48)
+    return secrets.token_urlsafe(32)  # 32 random bytes
 
 
 def hash_token(token: str, *, settings: Settings | None = None) -> bytes:
-    """Keyed SHA-256 for storage and lookup of refresh tokens, recovery codes and invite tokens.
-    Deterministic so the hash can be looked up, keyed so a database copy alone cannot confirm a guess."""
+    """Keyed SHA-256 (HMAC) for storing and looking up refresh tokens, recovery codes and invite tokens.
+    Deterministic so the hash can be looked up; keyed so a database copy alone cannot confirm a guess."""
     key = (settings or get_settings()).hmac_secret.get_secret_value().encode()
     return hmac.new(key, b"token:" + token.encode(), hashlib.sha256).digest()
 
@@ -143,16 +142,17 @@ def set_refresh_cookie(response: Response, token: str, *, settings: Settings | N
         REFRESH_COOKIE,
         token,
         max_age=s.refresh_token_days * 86400,
-        path=REFRESH_COOKIE_PATH,
+        path="/",
         secure=True,
         httponly=True,
         samesite="strict",
-    )
+    )  # no domain: host-only
 
 
 def clear_refresh_cookie(response: Response) -> None:
-    response.delete_cookie(
-        REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=True, httponly=True, samesite="strict"
-    )
+    response.delete_cookie(REFRESH_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
 
 
+def origin_matches(origin: str | None, settings: Settings | None = None) -> bool:
+    """Exact Origin check for the refresh and sign-out routes (cross-site call defence)."""
+    return origin is not None and origin == (settings or get_settings()).app_origin

@@ -40,4 +40,11 @@ def rewrite_zip(content: bytes, extra: dict[str, bytes], replace: dict[str, byte
 
 
 INVENTORY_HEADERS = ["plant_code", "storage_location_code", "category", "material", "quantity", "value"]
-ASSET_HEADERS = ["plant_code", "erp_asset_no", "asset_class", "description", "acquisition_value", "book_value"]
+ASSET_HEADERS = [
+    "plant_code",
+    "erp_asset_no",
+    "asset_class",
+    "description",
+    "acquisition_value",
+    "book_value",
+]

@@ -6,7 +6,7 @@ dependencies = [
   "fastapi", "uvicorn[standard]", "pydantic[email]", "pydantic-settings",
   "sqlalchemy[asyncio]", "asyncpg", "alembic", "argon2-cffi", "pyjwt", "pyotp",
   "cryptography", "aioboto3", "httpx", "jinja2", "weasyprint", "openpyxl",
-  "aiosmtplib", "apscheduler", "python-multipart",
+  "aiosmtplib", "apscheduler", "python-multipart", "defusedxml",
 ]
 
 [dependency-groups]

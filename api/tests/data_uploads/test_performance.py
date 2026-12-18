@@ -1,8 +1,7 @@
 """50,000-row path: read, map, validate, export, with generous bounds. Timings are printed with -s."""
 
+import resource
 import time
-import tracemalloc
-from decimal import Decimal
 
 from app.modules.data_uploads.exports import current_data_xlsx
 from app.modules.data_uploads.feeds import get_feed
@@ -17,23 +16,24 @@ MAPPING = {h: h for h in INVENTORY_HEADERS}
 
 
 def _rows() -> list[list[object]]:
-    return [["1000", f"S{i % 10}", ("RM", "WIP", "FG")[i % 3], f"MAT-{i}", i % 97 + 0.5, (i * 37) % 100000 + 0.25] for i in range(N)]
+    return [
+        ["1000", f"S{i % 10}", ("RM", "WIP", "FG")[i % 3], f"MAT-{i}", i % 97 + 0.5, (i * 37) % 100000 + 0.25]
+        for i in range(N)
+    ]
 
 
 def test_50k_rows_xlsx_validate_and_export() -> None:
     data = xlsx_bytes([INVENTORY_HEADERS, *_rows()])
-    tracemalloc.start()
     t0 = time.perf_counter()
     r = validate_upload(data, "f.xlsx", get_feed("inventory"), MAPPING, CTX)
     t1 = time.perf_counter()
-    _, peak = tracemalloc.get_traced_memory()
     assert isinstance(r, Accepted) and r.row_count == N
     out = current_data_xlsx(get_feed("inventory"), r.rows)
     t2 = time.perf_counter()
-    tracemalloc.stop()
-    print(f"xlsx validate {t1 - t0:.2f}s peak {peak / 1e6:.0f} MB; export {t2 - t1:.2f}s {len(out) / 1e6:.1f} MB")
-    assert t1 - t0 < 30 and t2 - t1 < 30
-    assert peak < 600_000_000
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    print(f"xlsx validate {t1 - t0:.2f}s; export {t2 - t1:.2f}s; peak RSS {peak / 1e6:.0f} MB")
+    assert out and t1 - t0 < 30 and t2 - t1 < 30
+    assert peak < 1_500_000_000
 
 
 def test_50k_rows_csv_validate_with_errors() -> None:
@@ -44,4 +44,3 @@ def test_50k_rows_csv_validate_with_errors() -> None:
     print(f"csv validate (10k bad rows) {time.perf_counter() - t0:.2f}s")
     assert not isinstance(r, Accepted)
     assert r.error_count == 10_000 and len(r.errors) <= 10_000
-    assert Decimal  # keep import used

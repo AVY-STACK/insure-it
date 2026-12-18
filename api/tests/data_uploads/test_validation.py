@@ -88,7 +88,7 @@ def test_accepted_cannot_be_constructed_outside_validation() -> None:
     with pytest.raises(TypeError):
         Accepted(feed="inventory", version=1, rows=(), row_count=0)  # type: ignore[call-arg]
     with pytest.raises(TypeError):
-        Accepted(feed="inventory", version=1, rows=(), row_count=0, token=object())  # type: ignore[arg-type]
+        Accepted(feed="inventory", version=1, rows=(), row_count=0, token=object())
 
 
 def test_empty_data_is_rejected() -> None:
@@ -105,10 +105,7 @@ def test_assets_feed() -> None:
 
 
 def test_org_feed_defines_plants_without_reference_check() -> None:
-    text = (
-        ",".join(ORG_HEADERS)
-        + "\n1000,Pune,Addr,S1,Main\n1000,Pune,Addr,S2,Spare\n2000,Chennai,,,\n"
-    )
+    text = ",".join(ORG_HEADERS) + "\n1000,Pune,Addr,S1,Main\n1000,Pune,Addr,S2,Spare\n2000,Chennai,,,\n"
     mapping = {h: h for h in ORG_HEADERS}
     r = validate_upload(csv_bytes(text), "f.csv", get_feed("org"), mapping, ValidationContext())
     assert isinstance(r, Accepted) and r.row_count == 3
@@ -118,12 +115,19 @@ def test_org_conflicting_plant_names_and_half_storage_location() -> None:
     text = ",".join(ORG_HEADERS) + "\n1000,Pune,,S1,Main\n1000,Mumbai,,S2,Spare\n2000,Chennai,,S1,\n"
     mapping = {h: h for h in ORG_HEADERS}
     r = validate_upload(csv_bytes(text), "f.csv", get_feed("org"), mapping, ValidationContext())
-    assert codes(r) == [(3, "plant_name", "conflicting_plant"), (4, "storage_location_name", "missing_required")]
+    assert codes(r) == [
+        (3, "plant_name", "conflicting_plant"),
+        (4, "storage_location_name", "missing_required"),
+    ]
 
 
 def test_xlsx_numeric_cells_become_decimal_without_float_artefacts() -> None:
     data = xlsx_bytes(
-        [INVENTORY_HEADERS, ["1000", "S1", "RM", "M1", 10, 0.1 + 0.2], [1000, "S1", "RM", "M2", 1.5, 1234567.89]]
+        [
+            INVENTORY_HEADERS,
+            ["1000", "S1", "RM", "M1", 10, 0.1 + 0.2],
+            [1000, "S1", "RM", "M2", 1.5, 1234567.89],
+        ]
     )
     r = validate_upload(data, "f.xlsx", get_feed("inventory"), IDENT_INV, CTX)
     assert isinstance(r, Accepted)
@@ -204,7 +208,17 @@ def test_date_dd_mm_yyyy_explicit(text: str, expected: date) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["31-02-2025", "13-13-2025", "25-12-25", "2025/04/03", "03-04/2025", "Apr 3 2025", "45000", "2025-13-01", ""],
+    [
+        "31-02-2025",
+        "13-13-2025",
+        "25-12-25",
+        "2025/04/03",
+        "03-04/2025",
+        "Apr 3 2025",
+        "45000",
+        "2025-13-01",
+        "",
+    ],
 )
 def test_date_rejects_ambiguous(text: str) -> None:
     with pytest.raises(ValueError):

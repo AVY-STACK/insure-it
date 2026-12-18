@@ -15,7 +15,7 @@ _SAFE_LOC = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 _MAX_FIELD_ERRORS = 20
 
 
-class Problem(Exception):  # noqa: N818
+class Problem(Exception):
     """Raise anywhere. `detail` must be a fixed, developer-written sentence with no user data."""
 
     def __init__(

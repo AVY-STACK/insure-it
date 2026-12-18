@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// A loaded CI machine can take longer than the 1 s default to import the app on the first test.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();

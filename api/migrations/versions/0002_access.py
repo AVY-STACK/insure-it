@@ -41,6 +41,7 @@ from migrations.helpers import (
     secure,
     stamp,
     tenant_table,
+    user_scope,
 )
 
 revision = "0002"
@@ -84,6 +85,16 @@ BEGIN
   RETURN NEW;
 END $$
 --;
+CREATE FUNCTION fn_plant_from_parent() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE format('SELECT plant_id FROM public.%I WHERE id = $1', TG_ARGV[0])
+    INTO NEW.plant_id USING (to_jsonb(NEW) ->> TG_ARGV[1])::uuid;
+  IF NEW.plant_id IS NULL THEN
+    RAISE EXCEPTION 'the parent record was not found' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END $$
+--;
 CREATE FUNCTION fn_readable_companies() RETURNS uuid[]
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(array_agg(c.id), '{}') FROM public.companies c
@@ -99,17 +110,6 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
   SELECT coalesce(array_agg(id), '{}') FROM unnest(public.fn_readable_companies()) AS id
   WHERE public.fn_can_write_company(id) $$
 """
-
-
-def user_scope(company: str, alias: str = "users") -> str:
-    """Who may see or change a person: company users follow company access, the rest follow their tier."""
-    a = alias
-    return (
-        f"(({a}.tier = 'company' AND {a}.{company})"
-        f" OR ({a}.tier = 'group' AND (app_tier() = 'platform'"
-        f" OR (app_tier() = 'group' AND {a}.group_id = app_group_id())))"
-        f" OR ({a}.tier = 'platform' AND app_tier() = 'platform'))"
-    )
 
 
 AUTH = """
@@ -170,7 +170,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     (SELECT id FROM public.companies WHERE p_tier = 'company' AND alias = p_alias) AS c),
   account AS (SELECT f.at FROM public.failed_signins f, scope s
     WHERE f.email_hmac = p_email_hmac AND f.at >= p_since AND f.tier = p_tier
-      AND f.company_id IS NOT DISTINCT FROM s.c AND (p_tier <> 'group' OR f.group_id IS NOT DISTINCT FROM s.g)),
+      AND f.company_id IS NOT DISTINCT FROM s.c
+      AND (p_tier <> 'group' OR f.group_id IS NOT DISTINCT FROM s.g)),
   address AS (SELECT f.at FROM public.failed_signins f WHERE f.ip = p_ip AND f.at >= p_since)
   SELECT (SELECT count(*) FROM account), (SELECT count(*) FROM address),
     greatest((SELECT max(at) FROM account), (SELECT max(at) FROM address)) $$
@@ -289,7 +290,8 @@ def _tokens() -> None:
     run("CREATE INDEX ix_refresh_tokens_family ON refresh_tokens (family_id)")
     _personal(
         "notifications",
-        "type text NOT NULL, title text NOT NULL, body text NOT NULL DEFAULT '', link text, read_at timestamptz",
+        "type text NOT NULL, title text NOT NULL, body text NOT NULL DEFAULT '', link text,"
+        " read_at timestamptz",
     )
     run("""
 CREATE INDEX ix_notifications_unread ON notifications (user_id) WHERE read_at IS NULL AND deleted_at IS NULL
@@ -299,7 +301,7 @@ DROP POLICY p_insert ON notifications
     # A session may notify the people it can manage, but still reads only its own notifications.
     run(f"""CREATE POLICY p_insert ON notifications FOR INSERT TO app_user, app_worker WITH CHECK (
       user_id = app_user_id() OR EXISTS (
-        SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(CAN_WRITE, "u")}))""")
+        SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(CAN_WRITE, "u")}))""")  # noqa: S608
     _personal(
         "user_preferences",
         """theme text NOT NULL DEFAULT 'system' CHECK (theme IN ('system','light','dark')),
@@ -316,8 +318,8 @@ CREATE INDEX ix_invites_user ON invites (user_id)
 CREATE TABLE failed_signins (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), at timestamptz NOT NULL DEFAULT clock_timestamp(),
   tier text NOT NULL CHECK (tier IN ('platform','group','company')),
-  group_id uuid REFERENCES groups(id), company_id uuid REFERENCES companies(id),
-  email_hmac bytea NOT NULL, ip inet)
+  group_id uuid REFERENCES groups(id), company_id uuid, email_hmac bytea NOT NULL, ip inet,
+  FOREIGN KEY (company_id, group_id) REFERENCES companies (id, group_id))
 --;
 CREATE INDEX ix_failed_signins_account ON failed_signins (email_hmac, at DESC)
 --;
@@ -333,7 +335,7 @@ CREATE INDEX ix_failed_signins_group ON failed_signins (group_id, at DESC)
     policy(
         "invites",
         *(
-            f"EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(c, 'u')})"
+            f"EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(c, 'u')})"  # noqa: S608
             for c in (CAN_READ, CAN_WRITE)
         ),
     )
@@ -360,9 +362,9 @@ CREATE POLICY p_definer ON failed_signins TO app_definer USING (true) WITH CHECK
 def _plants() -> None:
     tenant_table(
         "plants",
-        "erp_plant_code text NOT NULL, name text NOT NULL, address text, head_user_id uuid",
+        "erp_plant_code text NOT NULL, name text NOT NULL, address text, plant_head_user_id uuid",
         parent=True,
-        refs={"head_user_id": "users"},
+        refs={"plant_head_user_id": "users"},
         policies=(f"{CAN_READ} AND fn_plant_allowed(id)", f"{CAN_WRITE} AND fn_plant_allowed(id)"),
     )
     tenant_table(
@@ -459,7 +461,6 @@ CREATE UNIQUE INDEX uq_subscriptions_request ON subscriptions (company_id)
 def upgrade() -> None:
     run(FUNCTIONS)
     definer("fn_readable_companies()", "fn_writable_companies()")
-    run("ALTER TABLE companies ADD CONSTRAINT uq_companies_group UNIQUE (id, group_id)")
     _users()
     _tokens()
     _plants()
@@ -479,11 +480,11 @@ def downgrade() -> None:
     drop("subscriptions", "allowed_email_domains", "user_plants", "user_roles", "role_permissions", "roles")
     drop("permissions", "storage_locations", "plants", "failed_signins", "invites", "user_preferences")
     drop("notifications", "refresh_tokens", "recovery_codes", "users")
-    run("ALTER TABLE companies DROP CONSTRAINT uq_companies_group")
     for f in (
         *AUTH_FUNCTIONS,
         "fn_writable_companies()",
         "fn_readable_companies()",
+        "fn_plant_from_parent()",
         "fn_actor()",
         "fn_stamp()",
         "fn_refuse()",

@@ -1,8 +1,10 @@
 """Tenant isolation for the tenancy roots, support grants, audit log and keys."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -34,7 +36,11 @@ async def world(su: asyncpg.Connection) -> World:
 
 @asynccontextmanager
 async def as_tier(
-    tier: str, group: UUID | None = None, company: UUID | None = None, plants: str = "*"
+    tier: str,
+    group: UUID | None = None,
+    company: UUID | None = None,
+    plants: str = "*",
+    user: UUID | None = None,
 ) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(dsn("app_user"))
     tx = conn.transaction()
@@ -43,7 +49,7 @@ async def as_tier(
         ("tier", tier),
         ("group_id", str(group or "")),
         ("company_id", str(company or "")),
-        ("user_id", str(uuid4())),
+        ("user_id", str(user or uuid4())),
         ("plant_ids", plants),
     ):
         await conn.execute("SELECT set_config($1,$2,true)", f"app.{k}", v)
@@ -131,15 +137,95 @@ async def test_platform_needs_a_grant(su: asyncpg.Connection, world: World) -> N
         assert not await db.fetchval(READ, world.c[1][0])
 
 
-@pytest.mark.parametrize(
-    "end", ["revoked_at=now()", "starts_at=now()-interval '2 day', ends_at=clock_timestamp()"]
-)
+@pytest.mark.parametrize("end", ["revoked", "expired"])
 async def test_access_ends_inside_an_open_transaction(su: asyncpg.Connection, world: World, end: str) -> None:
-    gid, c = await grant(su, world, "read_write"), world.c[0][0]
+    c = world.c[0][0]
+    if end == "revoked":
+        gid = await grant(su, world, "read_write")
+    else:
+        await su.execute(
+            "INSERT INTO support_grants(scope,group_id,company_id,mode,ends_at,reason,granted_by)"
+            " VALUES('company',$1,$2,'read_write',clock_timestamp()+interval '700 ms','help',$3)",
+            world.g[0],
+            c,
+            uuid4(),
+        )
     async with as_tier("platform") as db:
         assert await db.fetchval(READ, c)
-        await su.execute(f"UPDATE support_grants SET {end} WHERE id=$1", gid)
+        if end == "revoked":
+            await su.execute("UPDATE support_grants SET revoked_at=now() WHERE id=$1", gid)
+        else:
+            await asyncio.sleep(0.8)
         assert not await db.fetchval(READ, c) and not await db.fetchval(WRITE, c)
+        assert c not in await db.fetchval("SELECT fn_readable_companies()")
+
+
+GRANT = (
+    "INSERT INTO support_grants"
+    "(scope,group_id,company_id,mode,starts_at,ends_at,reason,granted_by,revoked_at)"
+    " VALUES('company',$1,$2,'read_only',now()+$3::interval,now()+$4::interval,'x',$5,now()) RETURNING *"
+)
+
+
+async def test_grant_start_cannot_be_future(world: World) -> None:
+    async with as_tier("company", world.g[0], world.c[0][0]) as db:
+        day = timedelta(days=1)
+        row = await db.fetchrow(GRANT, world.g[0], world.c[0][0], 10 * day, 20 * day, uuid4())
+        now, me = await db.fetchrow("SELECT now(), app_user_id()")
+        assert (row["starts_at"], row["granted_by"], row["revoked_at"]) == (now, me, None)
+        with pytest.raises(asyncpg.CheckViolationError):
+            await db.execute(GRANT, world.g[0], world.c[0][0], 10 * day, 31 * day, uuid4())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "mode='read_write'",
+        "ends_at=ends_at+interval '1 day'",
+        "granted_by=gen_random_uuid()",
+        "reason='other'",
+        "deleted_at=now()",
+        "revoked_at=now(), mode='read_write'",
+    ],
+)
+async def test_grant_is_immutable(su: asyncpg.Connection, world: World, change: str) -> None:
+    gid = await grant(su, world, "read_only")
+    async with as_tier("company", world.g[0], world.c[0][0]) as db:
+        with pytest.raises(asyncpg.RaiseError):
+            await db.execute(f"UPDATE support_grants SET {change} WHERE id=$1", gid)
+
+
+async def test_grant_is_revoked_once(su: asyncpg.Connection, world: World) -> None:
+    gid = await grant(su, world, "read_only")
+    async with as_tier("company", world.g[0], world.c[0][0]) as db:
+        row = await db.fetchrow(
+            "UPDATE support_grants SET revoked_at=now()+interval '9 day', revoked_by=gen_random_uuid()"
+            " WHERE id=$1 RETURNING revoked_by=app_user_id() AS me, revoked_at<=clock_timestamp() AS past",
+            gid,
+        )
+        assert row["me"] and row["past"]
+        with pytest.raises(asyncpg.RaiseError):
+            await db.execute("UPDATE support_grants SET revoked_at=NULL WHERE id=$1", gid)
+
+
+async def test_only_the_group_pauses_a_company(su: asyncpg.Connection, world: World) -> None:
+    g, c = world.g[0], world.c[0][0]
+    async with as_tier("group", g) as db:
+        for sql in ("paused=true, pause_reason='fees'", "paused=false"):
+            assert await db.execute(f"UPDATE companies SET {sql} WHERE id=$1", c) == "UPDATE 1"
+    for sql in ("paused=true, pause_reason='x'", "is_demo=true", "deleted_at=now()", "paused_by=id"):
+        async with as_tier("company", g, c) as db:
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await db.execute(f"UPDATE companies SET {sql} WHERE id=$1", c)
+    await su.execute("UPDATE companies SET paused=true, pause_reason='fees' WHERE id=$1", c)
+    async with as_tier("company", g, c) as db:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await db.execute("UPDATE companies SET paused=false WHERE id=$1", c)
+
+
+async def test_company_cannot_change_group(su: asyncpg.Connection, world: World) -> None:
+    with pytest.raises(asyncpg.RaiseError):
+        await su.execute("UPDATE companies SET group_id=$2 WHERE id=$1", world.c[0][0], world.g[1])
 
 
 async def test_platform_cannot_grant_itself_access(world: World) -> None:
@@ -194,6 +280,55 @@ async def test_audit_actor_cannot_be_forged(world: World) -> None:
                 world.g[0],
                 world.c[0][0],
             )
+
+
+AUDIT = (
+    "INSERT INTO audit_log(actor_id,actor_tier,group_id,company_id,action,entity_type,support_session,at)"
+    " VALUES(app_user_id(),app_tier(),$1,$2,$3,'claims',$4,'2020-01-01')"
+)
+
+
+async def test_audit_rows_cannot_be_planted(su: asyncpg.Connection, world: World) -> None:
+    g, c, other = world.g[0], world.c[0][0], world.c[1][0]
+    refused: list[tuple[str, UUID | None, UUID | None, UUID, UUID | None, str]] = [
+        ("", None, None, g, c, "update"),
+        ("platform", None, None, g, c, "update"),
+        ("group", g, None, g, other, "update"),
+        ("company", g, c, g, world.c[0][1], "update"),
+        ("company", g, c, g, None, "update"),
+        ("", None, None, g, other, "auth.signin_failed"),
+    ]
+    for tier, cg, cc, group, company, action in refused:
+        async with as_tier(tier, cg, cc) as db:
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await db.execute(AUDIT, group, company, action, False)
+    for action in ("auth.signin_failed", "link.opened"):
+        async with as_tier("") as db:
+            await db.execute(AUDIT, g, c, action, True)
+
+
+async def test_support_session_is_set_by_the_database_and_seen_by_customers(
+    su: asyncpg.Connection, world: World
+) -> None:
+    g, c = world.g[0], world.c[0][0]
+    await grant(su, world, "read_only")
+    conn = await asyncpg.connect(dsn("app_user"))
+    async with conn.transaction():
+        await conn.execute(
+            "SELECT set_config('app.tier','platform',true), set_config('app.user_id',$1,true)", str(uuid4())
+        )
+        await conn.execute(AUDIT, g, c, "support.read", False)
+        await conn.execute(AUDIT, g, None, "platform.internal", True)
+    await conn.close()
+    seen = "SELECT action, support_session, at > now()-interval '1 hour' AS fresh FROM audit_log"
+    for tier, company in (("company", c), ("group", None)):
+        async with as_tier(tier, g, company) as db:
+            assert [tuple(r) for r in await db.fetch(seen)] == [("support.read", True, True)]
+    async with as_tier("company", g, world.c[0][1]) as db:
+        assert await db.fetch(seen) == []
+    async with as_tier("company", g, c) as db:
+        await db.execute(AUDIT, g, c, "update", True)
+        assert not await db.fetchval("SELECT support_session FROM audit_log WHERE action='update'")
 
 
 async def test_alias_is_immutable(su: asyncpg.Connection, world: World) -> None:

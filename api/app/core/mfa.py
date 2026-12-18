@@ -16,7 +16,7 @@ ISSUER = "Insure-IT"
 STEP_SECONDS = 30
 DEFAULT_WINDOW = 1  # accept one step either side for clock drift
 RECOVERY_CODE_COUNT = 10
-_CODE = re.compile(r"^\d{6}$")
+_CODE = re.compile(r"^[0-9]{6}$")
 
 
 def new_totp_secret() -> str:

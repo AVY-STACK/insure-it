@@ -28,7 +28,7 @@ def test_leading_blank_rows_keep_excel_row_numbers() -> None:
 
 
 def test_formulas_are_not_evaluated() -> None:
-    data = xlsx_bytes([["a"], ["=1+1"]])
+    data = xlsx_bytes([["a", "b"], ["=1+1", "x"]])
     t = read_table(data, "f.xlsx")
     # data_only returns the cached value; a file written without Excel has none, so None, never 2
     assert t.rows[0].cells[0] is None
@@ -167,3 +167,15 @@ def test_template_stamp_read_from_hidden_sheet() -> None:
 
 def test_unstamped_file_has_no_stamp() -> None:
     assert read_table(csv_bytes("a\n1\n"), "f.csv").stamp is None
+
+
+def test_reader_refuses_to_run_without_defusedxml(monkeypatch: pytest.MonkeyPatch) -> None:
+    import openpyxl.xml
+
+    from app.modules.data_uploads.errors import UnsafeEnvironmentError
+
+    monkeypatch.setattr(openpyxl.xml, "DEFUSEDXML", False)
+    with pytest.raises(UnsafeEnvironmentError):
+        read_table(xlsx_bytes([["a"]]), "f.xlsx")
+    with pytest.raises(UnsafeEnvironmentError):
+        read_table(b"a\n1\n", "f.csv")

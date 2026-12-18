@@ -12,3 +12,11 @@
 | D-008 | The Platform Admin creates Company Admins only during a read_write support grant. Otherwise the Group Admin creates them. | The RLS rule in section 4.4 outranks section 6.1 convenience |
 | D-009 | Threat-model findings G-1 to G-8 are accepted as build requirements. STAGE-2 is unticked until G-1 to G-4 and G-7 are fixed and tested. | Confirmed by probes against the migrated database (docs/threat-model.md section 2) |
 | D-010 | Company and Group Admins can see support-session audit rows for their own data (G-5). | The customer who grants access should see how it was used; section 4.8 requires it to be audited as support |
+| D-011 | Defaults in docs/requirements-gaps.md are followed unless Sachin changes them. D-010 replaces the C-13 default. For C-04, consent withdrawal wins over last-admin protection, except for the last Platform Admin. | Spec section 0 rule 6; section 5 outranks section 6 |
+| D-012 | `users.is_admin` marks admins; platform and group users are always admins. A user is plant-limited only when all their roles are plant-scoped. | Schema needs one clear rule for each |
+| D-013 | Template submissions are visible only to the submitting company and the platform, not its group. Approved files move to `shared/templates/`. | Section 4.4 submitter anonymity; threat model U-3 |
+| D-014 | Letter templates are files in the repository; the database row only names one. | Threat model U-2: stored Jinja2 source could run code in the worker |
+| D-015 | User status and session are checked on every request, not only on refresh. Pause takes effect within 15 minutes, at refresh. | Threat model A-6, U-10; spec section 4.1 |
+| D-016 | `app_definer` also has column-limited reads for sign-in and link lookups, and writes failed sign-ins and number counters. Supersedes the "three tables" wording in D-006. | Sign-in happens before any tenant context exists |
+| D-017 | The as-on date is entered at upload and applies to the whole file. Negative values are refused. | Spec 7.3 stores it on the sync run as well; one date per file prevents mixed snapshots |
+| D-018 | 90-day password rotation stays as specified and is recorded as an ASVS exception. | Spec section 4.1 is explicit; threat model U-6 |
