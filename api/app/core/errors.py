@@ -8,6 +8,7 @@ from http import HTTPStatus
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
@@ -112,7 +113,37 @@ async def _validation(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def db_problem(exc: DBAPIError) -> tuple[int, str, str] | None:
+    """Rules the database enforces, as fixed answers. Anything else stays a generic 500."""
+    cause = exc.orig.__cause__ if exc.orig is not None else None
+    state = getattr(exc.orig, "sqlstate", None)
+    constraint = getattr(cause, "constraint_name", None)
+    if state == "23505":
+        return 409, "conflict", "That already exists."
+    if state == "23514" and constraint == "keep_one_admin":
+        return 409, "last_admin", "At least one active admin must remain."
+    if state == "23514":
+        return 422, "invalid_data", "The data breaks a rule of the system."
+    if state == "23503":
+        return 422, "invalid_reference", "A referenced record does not exist."
+    if state == "42501":
+        return 403, "forbidden", "You do not have access to this."
+    if state == "P0001":
+        return 422, "rule_violation", "The change is not allowed."
+    return None
+
+
+async def _database(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, DBAPIError)  # noqa: S101  # nosec B101
+    known = db_problem(exc)
+    if known is None:
+        raise exc
+    status, code, detail = known
+    return problem_response(status, code, detail, request_id=request_id_of(request))
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(DBAPIError, _database)
     app.add_exception_handler(Problem, _problem)
     app.add_exception_handler(StarletteHTTPException, _http)
     app.add_exception_handler(RequestValidationError, _validation)

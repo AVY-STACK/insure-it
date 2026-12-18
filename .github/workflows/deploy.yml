@@ -1,0 +1,69 @@
+# Manual only: never triggered by push. The `production` GitHub environment must have required reviewers.
+# Order (spec section 16): build -> push -> migrate as app_owner (one-off ECS task) -> deploy services -> smoke.
+name: deploy
+
+on:
+  workflow_dispatch: # no inputs: it deploys the commit selected in "Use workflow from"; that commit needs a green ci run
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production
+    if: github.ref == 'refs/heads/main'
+    env:
+      AWS_REGION: ap-south-1
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      NAME_PREFIX: ${{ vars.NAME_PREFIX }}
+      PRIVATE_SUBNETS: ${{ vars.PRIVATE_SUBNETS }}
+      OPS_SECURITY_GROUP: ${{ vars.OPS_SECURITY_GROUP }}
+      WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+      APP_URL: ${{ vars.APP_URL }}
+      API_URL: ${{ vars.API_URL }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with: { persist-credentials: false }
+      - name: Require a green CI run for this commit
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --status success --json databaseId --jq length)
+          [ "$n" -ge 1 ] || { echo "No successful ci run for $SHA"; exit 1; }
+      - uses: aws-actions/configure-aws-credentials@v4.1.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+          role-session-name: insureit-deploy
+      - uses: aws-actions/amazon-ecr-login@v2.0.1
+      - uses: docker/setup-buildx-action@v3.10.0
+      - name: Build and push api, worker (tag = commit SHA; ECR tags are immutable)
+        run: |
+          docker build -f api/Dockerfile --target api    -t "$ECR_REGISTRY/$NAME_PREFIX-api:$SHA" .
+          docker build -f api/Dockerfile --target worker -t "$ECR_REGISTRY/$NAME_PREFIX-worker:$SHA" .
+          docker push "$ECR_REGISTRY/$NAME_PREFIX-api:$SHA"
+          docker push "$ECR_REGISTRY/$NAME_PREFIX-worker:$SHA"
+      - uses: actions/setup-node@v4.4.0
+        with: { node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Build SPA
+        run: npm ci --ignore-scripts && npm run build
+        working-directory: web
+        env: { VITE_API_BASE_URL: "${{ vars.API_URL }}" }
+      - name: Run migrations as app_owner (one-off task)
+        run: infra/scripts/deploy.sh migrate
+      - name: Deploy services
+        run: infra/scripts/deploy.sh services
+      - name: Publish SPA
+        run: infra/scripts/deploy.sh web
+      - name: Smoke test
+        run: infra/scripts/smoke.sh

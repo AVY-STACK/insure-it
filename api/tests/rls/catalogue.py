@@ -267,6 +267,7 @@ PERSONAL: dict[str, Callable[[], Row]] = {
     "refresh_tokens": lambda: {"family_id": uuid4(), "token_hash": uuid4().bytes, "expires_at": SOON},
     "notifications": lambda: {"type": "t", "title": "t"},
     "user_preferences": lambda: {"theme": "dark"},
+    "idempotency_keys": lambda: {"key": f"key-{serial():08d}", "fingerprint": b"f"},
 }
 
 # Covered by name in the test module after the arrow.
@@ -278,6 +279,7 @@ DEDICATED = {
     "data_keys": "test_every_table",
     "permissions": "test_every_table",
     "number_counters": "test_every_table",
+    "rate_limit_counters": "tests/core/test_stores",
 }
 
 # Visible to a plant-restricted user through the coverage lines of the policy, and never written by one.

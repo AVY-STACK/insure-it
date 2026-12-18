@@ -84,7 +84,7 @@ class MailSink:
         self._runner: web.AppRunner | None = None
 
     # aiosmtpd handler hook: the name is fixed by the library.
-    async def handle_DATA(self, server: SMTP, session: Session, envelope: Envelope) -> str:  # noqa: N802
+    async def handle_DATA(self, server: SMTP, session: Session, envelope: Envelope) -> str:
         content = envelope.content
         raw = content if isinstance(content, bytes) else (content or "").encode()
         self.messages.insert(0, StoredMail(raw, envelope.mail_from or "", list(envelope.rcpt_tos)))

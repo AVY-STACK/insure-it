@@ -90,3 +90,10 @@ async def test_enforce_raises_429_with_retry_after() -> None:
         enforce(await rl.check("k", now=NOW))
     assert e.value.status == 429 and e.value.headers == {"Retry-After": "4"}
     enforce(await rl.check("other", now=NOW))
+
+
+async def test_no_wait_when_the_failure_was_a_moment_ago_but_the_delay_is_zero() -> None:
+    """Regression: a free attempt must not be rounded up into a one-second wait."""
+    rl = limiter()
+    await rl.failure("k", now=NOW)
+    assert (await rl.check("k", now=NOW + timedelta(milliseconds=3))).allowed

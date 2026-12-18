@@ -21,6 +21,7 @@ Keys are HMACs, so the table holds no IP address or email."""
 import asyncio
 import hashlib
 import hmac
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -119,8 +120,11 @@ class RateLimiter:
             row = await self._store.get(key)
             if row is None or row.last_failure_at < at - self._decay:
                 continue
-            remaining = row.last_failure_at + timedelta(seconds=self.delay_for(row.failures)) - at
-            wait = max(wait, int(remaining.total_seconds()) + (1 if remaining.total_seconds() % 1 else 0))
+            remaining = (
+                row.last_failure_at + timedelta(seconds=self.delay_for(row.failures)) - at
+            ).total_seconds()
+            if remaining > 0:
+                wait = max(wait, math.ceil(remaining))
         return Decision(allowed=wait <= 0, retry_after_seconds=max(wait, 0))
 
     async def failure(self, *keys: str, now: datetime | None = None) -> None:

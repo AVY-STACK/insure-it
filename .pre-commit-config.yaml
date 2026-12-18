@@ -1,0 +1,88 @@
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-json
+        exclude: ^(docs/openapi\.json|web/tsconfig.*\.json)$
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v3.6.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.12.0
+    hooks:
+      - id: hadolint
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff lint
+        entry: bash -c 'cd api && uv run ruff check --fix .'
+        language: system
+        pass_filenames: false
+        files: ^api/.*\.py$
+      - id: ruff-format
+        name: ruff format
+        entry: bash -c 'cd api && uv run ruff format .'
+        language: system
+        pass_filenames: false
+        files: ^api/.*\.py$
+      - id: mypy
+        name: mypy --strict
+        entry: bash -c 'cd api && uv run mypy --strict app'
+        language: system
+        pass_filenames: false
+        files: ^api/.*\.py$
+      - id: bandit
+        name: bandit
+        entry: bash -c 'cd api && uv run bandit -q -r app -c pyproject.toml'
+        language: system
+        pass_filenames: false
+        files: ^api/app/.*\.py$
+      - id: eslint
+        name: eslint
+        entry: bash -c 'cd web && npm run lint'
+        language: system
+        pass_filenames: false
+        files: ^web/.*\.(ts|tsx|js|jsx)$
+      - id: prettier
+        name: prettier
+        entry: bash -c 'cd web && npm run format:check'
+        language: system
+        pass_filenames: false
+        files: ^web/
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt -check -recursive infra
+        language: system
+        pass_filenames: false
+        files: ^infra/.*\.tf$
+      - id: pip-audit
+        name: pip-audit
+        entry: bash -c 'cd api && uv run pip-audit'
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+      - id: npm-audit
+        name: npm audit (high)
+        entry: bash -c 'cd web && npm audit --audit-level=high'
+        language: system
+        pass_filenames: false
+        stages: [pre-push]

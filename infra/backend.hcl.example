@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) with the values printed by `terraform output` in infra/bootstrap.
+bucket         = "insureit-tfstate-123456789012"
+key            = "insureit/production/terraform.tfstate"
+region         = "ap-south-1"
+dynamodb_table = "insureit-tfstate-lock"
+encrypt        = true
+kms_key_id     = "alias/insureit-tfstate"
