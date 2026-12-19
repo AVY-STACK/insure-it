@@ -59,7 +59,7 @@ tf-validate: ## terraform validate (no backend, no credentials needed)
 tf-scan: ## checkov on Terraform
 	checkov -d infra --framework terraform --quiet --compact
 
-seed-demo: ## Demo data in the LOCAL stack only (module is owned by the backend)
+seed-demo: ## Demo data in the LOCAL stack only: group DEMO, companies DEMOA/DEMOB, users, plants, policies
 	docker compose run --rm -e INSUREIT_ENV=local api python -m app.seed demo
 
 pin-actions: ## Print full commit SHAs for every `uses:` tag in workflows (needs git network access)
