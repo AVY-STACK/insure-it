@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 480" role="img" aria-label="Professor Sure, the Insure-IT owl">
+<ellipse cx="200" cy="462" rx="120" ry="12" fill="#0F1A24" opacity="0.15"/>
+<path d="M95 196 L58 150 L126 182 Z" fill="#6E4A2E"/><path d="M305 196 L342 150 L274 182 Z" fill="#6E4A2E"/>
+<ellipse cx="200" cy="300" rx="122" ry="150" fill="#8B5E3C"/>
+<ellipse cx="200" cy="345" rx="78" ry="92" fill="#F3DFC1"/>
+<path d="M160 320 q10 12 20 0 M190 320 q10 12 20 0 M220 320 q10 12 20 0 M170 350 q10 12 20 0 M200 350 q10 12 20 0 M180 380 q10 12 20 0 M210 380 q10 12 20 0" fill="none" stroke="#D9B98F" stroke-width="4" stroke-linecap="round"/>
+<path d="M84 300 Q70 380 104 432 L162 432 L160 318 Q120 296 84 300 Z" fill="#F97316"/>
+<path d="M316 300 Q330 380 296 432 L238 432 L240 318 Q280 296 316 300 Z" fill="#F97316"/>
+<path d="M80 372 L161 372 L161 388 L84 388 Z" fill="#E5E7EB"/><path d="M320 372 L239 372 L239 388 L316 388 Z" fill="#E5E7EB"/>
+<rect x="108" y="330" width="34" height="22" rx="4" fill="#0E6B6B"/>
+<path d="M118 341 l5 5 l10 -10" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M88 300 Q34 330 52 398 Q78 372 98 344 Z" fill="#6E4A2E"/>
+<rect x="252" y="326" width="76" height="96" rx="8" fill="#FFFFFF" stroke="#0E6B6B" stroke-width="5"/>
+<rect x="274" y="318" width="32" height="14" rx="4" fill="#0E6B6B"/>
+<path d="M266 352 l7 7 l12 -13 M292 354 h24 M266 378 l7 7 l12 -13 M292 380 h24 M266 404 l7 7 l12 -13 M292 406 h18" fill="none" stroke="#0E6B6B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M314 300 Q356 336 334 392 Q312 376 296 350 Z" fill="#6E4A2E"/>
+<rect x="138" y="428" width="56" height="30" rx="13" fill="#1F2937"/><rect x="206" y="428" width="56" height="30" rx="13" fill="#1F2937"/>
+<rect x="138" y="446" width="56" height="8" rx="4" fill="#F5B800"/><rect x="206" y="446" width="56" height="8" rx="4" fill="#F5B800"/>
+<circle cx="150" cy="236" r="60" fill="#E9C48F"/><circle cx="250" cy="236" r="60" fill="#E9C48F"/>
+<circle cx="150" cy="236" r="40" fill="#FFFFFF"/><circle cx="250" cy="236" r="40" fill="#FFFFFF"/>
+<circle cx="157" cy="241" r="20" fill="#1F2937"/><circle cx="243" cy="241" r="20" fill="#1F2937"/>
+<circle cx="164" cy="232" r="7" fill="#FFFFFF"/><circle cx="250" cy="232" r="7" fill="#FFFFFF"/>
+<circle cx="150" cy="236" r="46" fill="none" stroke="#1F2937" stroke-width="7"/>
+<circle cx="250" cy="236" r="46" fill="none" stroke="#1F2937" stroke-width="7"/>
+<path d="M194 230 Q200 220 206 230" fill="none" stroke="#1F2937" stroke-width="7" stroke-linecap="round"/>
+<ellipse cx="112" cy="290" rx="15" ry="9" fill="#F4A6A6" opacity="0.7"/><ellipse cx="288" cy="290" rx="15" ry="9" fill="#F4A6A6" opacity="0.7"/>
+<path d="M200 268 L184 288 Q200 312 216 288 Z" fill="#F2A20C"/>
+<path d="M86 178 Q90 72 200 66 Q310 72 314 178 Z" fill="#F5B800"/>
+<rect x="188" y="68" width="24" height="108" rx="10" fill="#FFCC33"/>
+<rect x="68" y="166" width="264" height="24" rx="12" fill="#E0A200"/>
+<path d="M200 104 L224 112 V130 Q224 146 200 154 Q176 146 176 130 V112 Z" fill="#0E6B6B"/>
+<path d="M190 128 l7 7 l13 -14" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

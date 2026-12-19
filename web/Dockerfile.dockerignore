@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+.git
+.github
+infra/.terraform
+**/*.tfstate*
+**/*.tfvars
+**/.env
+**/.env.*
+api
+tests
+docs
