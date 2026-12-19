@@ -543,3 +543,36 @@ async def test_19_recovery_code_hash_is_bytes(su: asyncpg.Connection) -> None:
         " WHERE table_name='recovery_codes' AND column_name='code_hash'"
     )
     assert kind == "bytea"
+
+
+@pytest.mark.parametrize(
+    ("table", "sql", "args"),
+    [
+        (
+            "allowed_email_domains",
+            "UPDATE allowed_email_domains SET domain='changed.example' WHERE id=$1",
+            (),
+        ),
+        ("allowed_email_domains", "UPDATE allowed_email_domains SET deleted_at=now() WHERE id=$1", ()),
+        ("email_connections", "UPDATE email_connections SET status='error' WHERE id=$1", ()),
+        ("email_connections", "UPDATE email_connections SET deleted_at=now() WHERE id=$1", ()),
+    ],
+)
+async def test_d026_domain_and_mail_connection_writes_need_admin(
+    cat: Catalogue, table: str, sql: str, args: tuple[object, ...]
+) -> None:
+    """D-026: writes also require admin rights in the database; reads do not."""
+    cell = cat.cells[0][0][0]
+    row = cell.id(table)
+    async with as_tier("company", cell.group, cell.company, "*", cell.id("users"), admin=False) as db:
+        assert await db.fetchval(f"SELECT count(*) FROM {table} WHERE id=$1", row) == 1
+        assert (await db.execute(sql, row)).endswith(" 0")  # the row is not writable without admin
+    async with as_tier("company", cell.group, cell.company, "*", cell.id("users"), admin=True) as db:
+        assert (await db.execute(sql, row)).endswith("1")
+    async with as_tier("company", cell.group, cell.company, "*", cell.id("users"), admin=False) as db:
+        with pytest.raises(REFUSED):
+            async with db.transaction():
+                await db.execute(
+                    f"INSERT INTO {table} (id, group_id, company_id) VALUES ($1,$2,$3)",
+                    uuid4(), cell.group, cell.company,
+                )  # fmt: skip

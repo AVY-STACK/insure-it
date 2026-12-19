@@ -67,7 +67,7 @@ RetentionRuleRecordType = Literal[
     "email_messages",
     "consent_records",
 ]
-ScanStatus = Literal["pending", "clean", "infected"]
+ScanStatus = Literal["pending", "clean", "infected", "rejected"]
 SecureLinkPurpose = Literal["download", "surveyor_upload"]
 StockCategory = Literal["RM", "WIP", "FG"]
 SubscriptionStatus = Literal["requested", "active", "ended"]

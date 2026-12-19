@@ -14,6 +14,8 @@ from migrations.helpers import (
     CAN_READ,
     CAN_WRITE,
     actors,
+    definer,
+    definer_reads,
     drop,
     drop_functions,
     platform_table,
@@ -29,7 +31,8 @@ depends_on = None
 
 FILE = """s3_key text NOT NULL UNIQUE, mime text NOT NULL,
   size_bytes bigint NOT NULL CHECK (size_bytes BETWEEN 1 AND 26214400), sha256 bytea,
-  scan_status text NOT NULL DEFAULT 'pending' CHECK (scan_status IN ('pending','clean','infected')),
+  scan_status text NOT NULL DEFAULT 'pending'
+    CHECK (scan_status IN ('pending','clean','infected','rejected')),
   CHECK (scan_status <> 'clean' OR sha256 IS NOT NULL)"""
 
 FUNCTIONS = """
@@ -144,7 +147,14 @@ ALTER TABLE companies ADD COLUMN logo_document_id uuid, ADD CONSTRAINT fk_logo
   FOREIGN KEY (logo_document_id, id) REFERENCES documents (id, company_id)
 --;
 CREATE INDEX ix_companies_logo ON companies (logo_document_id)
+--;
+CREATE FUNCTION fn_document_scope(p_id uuid) RETURNS TABLE (group_id uuid, company_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS
+$$ SELECT d.group_id, d.company_id FROM public.documents d WHERE d.id = p_id $$
 """)
+    # The worker learns a file's tenant from the database, never from the queue message (W-1).
+    definer_reads("documents", "id, group_id, company_id")
+    definer("fn_document_scope(uuid)", execute_to="app_worker")
 
 
 def _templates() -> None:
@@ -230,7 +240,7 @@ def downgrade() -> None:
     run("ALTER TABLE companies DROP COLUMN logo_document_id")
     drop("company_checklist_overrides", "template_submissions", "template_versions", "templates")
     drop("documents")
-    drop_functions("fn_document_plant()", "fn_document_guard()", "fn_check_ref()")
+    drop_functions("fn_document_scope(uuid)", "fn_document_plant()", "fn_document_guard()", "fn_check_ref()")
     run("""
 DROP INDEX ix_premium_instalments_receipt
 --;

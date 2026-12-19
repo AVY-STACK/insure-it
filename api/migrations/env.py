@@ -14,7 +14,9 @@ def _run(conn: Connection) -> None:
 
 
 async def _main() -> None:
-    engine = create_async_engine(get_settings().owner_database_url)
+    settings = get_settings()
+    settings.require_tls("owner_database_url")  # production: only ssl=require, verify-ca or verify-full
+    engine = create_async_engine(settings.owner_database_url)
     async with engine.connect() as conn:
         await conn.run_sync(_run)
         await conn.commit()

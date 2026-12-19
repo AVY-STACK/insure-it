@@ -41,7 +41,7 @@ class DocumentOut(BaseModel):
     file_name: str
     mime: str
     size_bytes: int
-    scan_status: Literal["pending", "clean", "infected"]
+    scan_status: Literal["pending", "clean", "infected", "rejected"]
     version: int
     replaces_document_id: UUID | None
     expiry_date: date | None

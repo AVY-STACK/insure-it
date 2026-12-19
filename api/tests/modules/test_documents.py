@@ -25,7 +25,6 @@ from app.core.scanner import Clamd
 from app.core.storage import Storage, attachment_disposition
 from app.jobs import documents as _jobs  # noqa: F401  # registers scan_document
 from app.jobs.worker import REGISTRY, Services, job, process, run_once
-from tests.conftest import dsn
 from tests.modules.conftest import Org, Person, Seeder
 from tests.rls.catalogue import Cell, build
 
@@ -35,34 +34,6 @@ from fake_clamd import EICAR, FakeClamd  # type: ignore[import-not-found]
 API = "/api/v1"
 BUCKET = "insureit-files"
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
-SHIM = """
-DROP POLICY IF EXISTS p_definer ON documents;
-CREATE POLICY p_definer ON documents FOR SELECT TO app_definer USING (true);
-GRANT SELECT (id, group_id, company_id) ON documents TO app_definer;
-CREATE OR REPLACE FUNCTION fn_document_scope(p_id uuid) RETURNS TABLE (group_id uuid, company_id uuid)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS
-$$ SELECT d.group_id, d.company_id FROM public.documents d WHERE d.id = p_id $$;
-ALTER FUNCTION fn_document_scope(uuid) OWNER TO app_definer;
-REVOKE ALL ON FUNCTION fn_document_scope(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION fn_document_scope(uuid) TO app_worker;
-"""
-UNSHIM = """
-REVOKE EXECUTE ON FUNCTION fn_document_scope(uuid) FROM app_worker;
-DROP FUNCTION IF EXISTS fn_document_scope(uuid);
-REVOKE SELECT (id, group_id, company_id) ON documents FROM app_definer;
-DROP POLICY IF EXISTS p_definer ON documents;
-"""
-
-
-@pytest.fixture(scope="module", autouse=True)
-async def scope_function() -> AsyncIterator[None]:
-    """TEMPORARY: the definer function the worker needs (W-1) until the migration adds it. The same SQL
-    is handed to the migration owner; this fixture removes it again so the RLS suite sees the real schema."""
-    conn = await asyncpg.connect(dsn("postgres"))
-    await conn.execute(SHIM)
-    yield
-    await conn.execute(UNSHIM)
-    await conn.close()
 
 
 @pytest.fixture(scope="module")
@@ -356,8 +327,12 @@ async def test_disguised_files_are_rejected_by_content(
     for name, data in samples.items():
         doc = await upload(dclient, stack, admin, org, data, name=name, mime=mimes[name.rsplit(".", 1)[1]])
         row = await su.fetchrow("SELECT deleted_at, scan_status FROM documents WHERE id=$1", UUID(doc))
-        assert row is not None and row["deleted_at"] is not None and row["scan_status"] == "pending", name
-        assert (await dclient.get(f"{API}/documents/{doc}", headers=admin.headers())).status_code == 404
+        assert row is not None and row["deleted_at"] is None and row["scan_status"] == "rejected", name
+        shown = await dclient.get(f"{API}/documents/{doc}", headers=admin.headers())
+        assert shown.json()["scan_status"] == "rejected"
+        assert (
+            await dclient.post(f"{API}/documents/{doc}/download-url", headers=admin.headers())
+        ).status_code == 410
         assert (
             await su.fetchval(
                 "SELECT count(*) FROM audit_log WHERE action='job.documents.rejected' AND entity_id=$1",
@@ -377,7 +352,7 @@ async def test_declared_checksum_and_size_must_match_what_arrived(
     doc = r.json()["document_id"]
     await dclient.post(f"{API}/documents/{doc}/complete", headers=admin.headers())
     await run_once(stack)
-    assert await su.fetchval("SELECT deleted_at IS NOT NULL FROM documents WHERE id=$1", UUID(doc))
+    assert await su.fetchval("SELECT scan_status FROM documents WHERE id=$1", UUID(doc)) == "rejected"
     assert (
         await su.fetchval(
             "SELECT after->>'reason' FROM audit_log WHERE action='job.documents.rejected' AND entity_id=$1",
@@ -731,3 +706,82 @@ async def test_readiness_probes(stack: Services, clamd_port: int) -> None:
     bad = Settings(env="test", clamav_host="127.0.0.1", clamav_port=1)
     with pytest.raises(Exception):  # noqa: B017
         await Clamd(bad).ping()
+
+
+# ---- ERP file reader (D-027) -------------------------------------------------------------------------
+
+
+async def test_erp_reader_serves_clean_files_under_the_callers_rls_and_within_the_bound(
+    dclient: httpx.AsyncClient,
+    stack: Services,
+    world: tuple[Org, Person, Person],
+    seed: Seeder,
+    su: asyncpg.Connection,
+) -> None:
+    from app.modules.documents.reader import DocumentFileReader
+
+    org, admin, _ = world
+    client_app = dclient.app  # type: ignore[attr-defined]
+    client_app.state.erp_files = DocumentFileReader(stack.storage)
+    csv = b"a,b\n1,2\n"
+    clean = await upload(dclient, stack, admin, org, csv, name="stock.csv", mime="text/csv")
+    pending = await upload(dclient, stack, admin, org, csv + b"x", name="p.csv", mime="text/csv", scan=False)
+    other = await seed.org("erp.example")
+    stranger = await seed.user("company", other)
+    url = f"{API}/erp/feeds/org/inspect"
+    feeds = (await dclient.get(f"{API}/erp/feeds", headers=admin.headers())).json()
+    assert feeds  # the router is wired
+    ok = await dclient.post(url, json={"document_id": clean}, headers=admin.headers())
+    assert ok.status_code != 404 and ok.status_code != 503, (
+        ok.text
+    )  # read worked; parsing is the ERP module's concern
+    assert (
+        await dclient.post(url, json={"document_id": clean}, headers=stranger.headers())
+    ).status_code == 404
+    gone = await dclient.post(url, json={"document_id": str(uuid4())}, headers=admin.headers())
+    assert gone.status_code == 404
+    blocked = await dclient.post(url, json={"document_id": pending}, headers=admin.headers())
+    assert blocked.status_code == 409 and blocked.json()["code"] == "scan_pending"
+    from app.core.context import TenantContext
+    from app.core.db import tenant_session
+    from app.core.errors import Problem
+    from app.core.session import Principal, RequestContext
+
+    ctx = TenantContext(admin.id, "company", org.group, org.company)
+    async with tenant_session(ctx) as sess:
+        rc = RequestContext(
+            sess,
+            ctx,
+            Principal(admin.id, uuid4(), "company", org.group, org.company, True, frozenset()),
+            org.company,
+        )
+        reader = DocumentFileReader(stack.storage)
+        assert (await reader.read(rc, UUID(clean), max_bytes=1000)).content == csv
+        with pytest.raises(Problem) as big:
+            await reader.read(rc, UUID(clean), max_bytes=len(csv) - 1)
+        assert big.value.status == 413
+
+
+async def test_swap_after_the_head_serves_the_scanned_version(
+    dclient: httpx.AsyncClient, stack: Services, world: tuple[Org, Person, Person], su: asyncpg.Connection
+) -> None:
+    """F-2: the worker pins the S3 VersionId. A file swapped in during the scan is never what is served."""
+    org, admin, _ = world
+
+    class Swapping(Storage):
+        async def read(self, key: str, version_id: str | None, limit: int = 26 * 1024 * 1024) -> bytes:
+            async with self._client() as c:  # the attacker's second PUT lands after the HEAD, before the read
+                await c.put_object(Bucket=self.bucket, Key=key, Body=EICAR + b"\n")
+            return await super().read(key, version_id, limit)
+
+    stack.storage = Swapping(stack.storage._s)
+    doc = await upload(dclient, stack, admin, org)
+    assert await su.fetchval("SELECT scan_status FROM documents WHERE id=$1", UUID(doc)) == "clean"
+    dclient.app.state.storage = Storage(stack.storage._s)  # type: ignore[attr-defined]
+    dl = await dclient.post(f"{API}/documents/{doc}/download-url", headers=admin.headers())
+    async with httpx.AsyncClient() as c:
+        assert (await c.get(dl.json()["url"])).content == PDF  # the version that was scanned, not the swap
+    quarantine = await su.fetchval("SELECT s3_key FROM documents WHERE id=$1", UUID(doc))
+    listed = boto3.client("s3", endpoint_url=stack.storage._s.s3_endpoint_url, region_name="ap-south-1")
+    left = listed.list_object_versions(Bucket=BUCKET, Prefix="quarantine/" + quarantine)
+    assert not left.get("Versions") and not left.get("DeleteMarkers")  # the swapped copy is gone too

@@ -18,6 +18,8 @@ Addresses and subjects can name people, so they are encrypted. Bodies are in S3.
 """
 
 from migrations.helpers import (
+    CAN_READ,
+    CAN_WRITE,
     actors,
     append_only,
     definer,
@@ -78,6 +80,7 @@ def upgrade() -> None:
         connected_by uuid, connected_at timestamptz,
         CHECK (provider = 'insure_it' OR status <> 'connected' OR num_nulls(sending_address, secret_ref) = 0),
         CHECK (status <> 'disconnected' OR secret_ref IS NULL)""",
+        policies=(CAN_READ, f"{CAN_WRITE} AND app_is_admin()"),  # D-026
     )
     actors("email_connections", "connected_by")
     run("""

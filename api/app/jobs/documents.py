@@ -98,10 +98,11 @@ async def scan_document(msg: Message, svc: Services) -> None:
 async def _reject(
     s: AsyncSession, ctx: TenantContext, svc: Services, doc_id: UUID, key: str, reason: str
 ) -> None:
-    """The file is not what it claims to be (or never arrived): delete it, hide the row, audit the reason.
-    The schema has no 'rejected' status; the row is soft-deleted so it leaves every list."""
+    """The file is not what it claims to be (or never arrived): delete the object, mark the row rejected,
+    audit
+    the reason code. The row stays listed so the person can see that it was refused."""
     removed = await svc.storage.delete_all_versions(key)
-    await s.execute(text("UPDATE documents SET deleted_at = now() WHERE id = :i"), {"i": doc_id})
+    await s.execute(text("UPDATE documents SET scan_status = 'rejected' WHERE id = :i"), {"i": doc_id})
     await write_audit(
         s, ctx, action="job.documents.rejected", entity_type="documents", entity_id=doc_id,
         after={"reason": reason, "versions_removed": removed},

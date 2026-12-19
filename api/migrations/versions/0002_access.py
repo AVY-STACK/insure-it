@@ -529,6 +529,7 @@ def _roles() -> None:
           'yahoo.co.in','yahoo.in','ymail.com','outlook.com','hotmail.com','live.com','msn.com',
           'rediffmail.com','rediff.com','icloud.com','me.com','aol.com','proton.me','protonmail.com',
           'zoho.com','zohomail.in','mail.com','gmx.com'))""",
+        policies=(CAN_READ, f"{CAN_WRITE} AND app_is_admin()"),  # D-026
     )
     run("""
 CREATE INDEX ix_role_permissions_code ON role_permissions (permission_code)

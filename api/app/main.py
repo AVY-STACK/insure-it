@@ -18,8 +18,12 @@ from app.core.storage import Storage
 from app.core.stores import PgRateLimitStore
 from app.modules.audit_log.router import router as audit_router
 from app.modules.auth.router import router as auth_router
+from app.modules.documents.reader import DocumentFileReader
 from app.modules.documents.router import router as documents_router
+from app.modules.erp.router import router as erp_router
+from app.modules.library.router import router as library_router
 from app.modules.me.router import router as me_router
+from app.modules.policies.router import router as policies_router
 from app.modules.privacy.router import router as privacy_router
 from app.modules.support.router import router as support_router
 from app.modules.tenancy.router import router as tenancy_router
@@ -44,6 +48,7 @@ def create_app(settings: Settings | None = None, checks: Mapping[str, Check] | N
     app.state.mailer = mailer
     app.state.storage = Storage(s)
     app.state.queue = JobQueue(s)
+    app.state.erp_files = DocumentFileReader(app.state.storage)
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(me_router, prefix="/api/v1")
     app.include_router(privacy_router, prefix="/api/v1")
@@ -52,6 +57,9 @@ def create_app(settings: Settings | None = None, checks: Mapping[str, Check] | N
     app.include_router(support_router, prefix="/api/v1")
     app.include_router(audit_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
+    app.include_router(erp_router, prefix="/api/v1")
+    app.include_router(library_router, prefix="/api/v1")
+    app.include_router(policies_router, prefix="/api/v1")
     probes: dict[str, Check] = {"db": db_check}
     if s.sqs_jobs_queue_url:  # a deployment with the file pipeline configured also needs S3, SQS and clamd
         probes |= {"s3": app.state.storage.ping, "sqs": app.state.queue.ping, "clamd": Clamd(s).ping}

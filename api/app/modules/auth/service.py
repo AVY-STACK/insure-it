@@ -31,7 +31,7 @@ from app.core.mfa import (
     verify_totp,
 )
 from app.core.passwords import hash_password, password_expired, validate_complexity, verify_password
-from app.core.ratelimit import RateLimiter, account_key, enforce, ip_key
+from app.core.ratelimit import RateLimiter, enforce
 from app.core.session import ClientInfo
 from app.core.tokens import (
     TokenError,
@@ -146,8 +146,8 @@ def _inet(ip: str | None) -> str | None:
 async def sign_in(body: SignInRequest, client: ClientInfo, limiter: RateLimiter) -> ChallengeResponse:
     alias = "" if body.tier == "platform" else (body.alias or "").strip().upper()
     email = body.email.strip().lower()
-    ip_k, acct_k = ip_key(client.ip), account_key(alias or "platform", email)
-    enforce(await limiter.check(ip_k, acct_k))
+    scope = alias or "platform"
+    enforce(await limiter.reserve_signin(scope, email, client.ip))  # counted before the password is checked
     ehmac = email_hmac(email)
     async with tenant_session(_ANON) as s:
         found = (
@@ -157,7 +157,7 @@ async def sign_in(body: SignInRequest, client: ClientInfo, limiter: RateLimiter)
         ).one_or_none()
     ok = verify_password(found.password_hash if found else None, body.password)  # one argon2 run either way
     if not ok or found is None or found.status != "active":
-        await limiter.failure(ip_k, acct_k)
+        await limiter.signin_failed(scope, email, client.ip)
         async with tenant_session(_ANON) as s:
             await s.execute(
                 text("SELECT fn_auth_record_failed_signin(:t, :a, :h, CAST(CAST(:ip AS text) AS inet))"),
@@ -171,8 +171,9 @@ async def sign_in(body: SignInRequest, client: ClientInfo, limiter: RateLimiter)
     async with tenant_session(_ANON) as s:
         state = (await s.execute(text("SELECT fn_auth_session_state(:u)"), {"u": found.user_id})).scalar_one()
     if state == "user_inactive":
-        await limiter.failure(ip_k, acct_k)
+        await limiter.signin_failed(scope, email, client.ip)
         raise invalid_credentials()
+    await limiter.signin_succeeded(scope, email, client.ip)  # the password was right: clear the pair counter
     if state != "ok":
         raise Problem(403, state, "Access is not available for this account. Contact your administrator.")
     ctx = _ctx(found.user_id, body.tier, found.group_id, found.company_id, client)
@@ -238,17 +239,15 @@ async def _challenge(token: str) -> UUID:
         raise session_ended() from exc
 
 
-async def _mfa_gate(user_id: UUID, client: ClientInfo, limiter: RateLimiter) -> tuple[str, str]:
-    ip_k, acct_k = ip_key(client.ip), account_key("mfa", str(user_id))
-    enforce(await limiter.check(ip_k, acct_k))
-    return ip_k, acct_k
+async def _mfa_gate(user_id: UUID, client: ClientInfo, limiter: RateLimiter, scope: str = "mfa") -> None:
+    enforce(await limiter.reserve_signin(scope, str(user_id), client.ip))
 
 
 async def verify_second_factor(body: MfaVerifyRequest, client: ClientInfo, limiter: RateLimiter) -> Session:
     if (body.code is None) == (body.recovery_code is None):
         raise Problem(422, "validation_error", "Send a code or a recovery code.")
     user_id = await _challenge(body.challenge_token)
-    ip_k, acct_k = await _mfa_gate(user_id, client, limiter)
+    await _mfa_gate(user_id, client, limiter)
     ctx, status = await user_context(user_id, client)
     session: Session | None = None
     async with tenant_session(ctx) as s:
@@ -274,9 +273,9 @@ async def verify_second_factor(body: MfaVerifyRequest, client: ClientInfo, limit
         if session is None:
             await write_audit(s, ctx, action="auth.mfa_failed", entity_type="users", entity_id=user_id)
     if session is None:
-        await limiter.failure(ip_k, acct_k)
+        await limiter.signin_failed("mfa", str(user_id), client.ip)
         raise Problem(401, "invalid_code", "That code is not correct.")
-    await limiter.success(acct_k)
+    await limiter.signin_succeeded("mfa", str(user_id), client.ip)
     return session
 
 
@@ -288,7 +287,8 @@ async def _use_recovery_code(s: AsyncSession, code: str) -> bool:
 
 async def mfa_setup_start(token: str, client: ClientInfo, limiter: RateLimiter) -> tuple[str, str]:
     user_id = await _challenge(token)
-    await _mfa_gate(user_id, client, limiter)
+    await _mfa_gate(user_id, client, limiter, "mfa_start")  # its own counter: starting is not a guess
+    await limiter.signin_succeeded("mfa_start", str(user_id), client.ip)
     ctx, status = await user_context(user_id, client)
     assert ctx.tier is not None  # noqa: S101  # nosec B101
     async with tenant_session(ctx) as s:
@@ -311,7 +311,7 @@ async def mfa_setup_confirm(
     token: str, code: str, client: ClientInfo, limiter: RateLimiter
 ) -> tuple[Session, list[str]]:
     user_id = await _challenge(token)
-    ip_k, acct_k = await _mfa_gate(user_id, client, limiter)
+    await _mfa_gate(user_id, client, limiter)
     ctx, status = await user_context(user_id, client)
     assert ctx.tier is not None  # noqa: S101  # nosec B101
     result: tuple[Session, list[str]] | None = None
@@ -345,9 +345,9 @@ async def mfa_setup_confirm(
         if result is None:
             await write_audit(s, ctx, action="auth.mfa_failed", entity_type="users", entity_id=user_id)
     if result is None:
-        await limiter.failure(ip_k, acct_k)
+        await limiter.signin_failed("mfa", str(user_id), client.ip)
         raise Problem(401, "invalid_code", "That code is not correct.")
-    await limiter.success(acct_k)
+    await limiter.signin_succeeded("mfa", str(user_id), client.ip)
     return result
 
 
@@ -476,9 +476,7 @@ async def forgot_password(
     """Always the same answer. Counts every call, so the counter says nothing about the account."""
     a = "" if tier == "platform" else (alias or "").strip().upper()
     email = email_in.strip().lower()
-    ip_k, acct_k = ip_key(client.ip), account_key(a or "platform", email)
-    enforce(await limiter.check(ip_k, acct_k))
-    await limiter.failure(ip_k, acct_k)
+    enforce(await limiter.reserve_forgot(a or "platform", email, client.ip))  # never touches sign-in counters
     async with tenant_session(_ANON) as s:
         found = (
             await s.execute(
@@ -563,7 +561,7 @@ async def accept_invite(token: str, password: str, client: ClientInfo) -> str:
 
 async def reset_password(token: str, password: str, client: ClientInfo, limiter: RateLimiter) -> None:
     """`token` is a reset link token, or the password_change challenge from a 90-day rotation."""
-    enforce(await limiter.check(ip_key(client.ip)))
+    enforce(await limiter.reserve_reset(client.ip))
     link: Link | None = None
     if token.startswith("eyJ"):
         try:

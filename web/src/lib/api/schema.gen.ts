@@ -263,6 +263,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/checklist-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Checklist */
+        get: operations["list_checklist_api_v1_checklist_items_get"];
+        put?: never;
+        /** Create Checklist */
+        post: operations["create_checklist_api_v1_checklist_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/checklist-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Checklist */
+        delete: operations["delete_checklist_api_v1_checklist_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Checklist */
+        patch: operations["update_checklist_api_v1_checklist_items__item_id__patch"];
+        trace?: never;
+    };
     "/api/v1/companies": {
         parameters: {
             query?: never;
@@ -412,11 +448,29 @@ export interface paths {
         /** Categories */
         get: operations["categories_api_v1_document_categories_get"];
         put?: never;
-        post?: never;
+        /** Create Category */
+        post: operations["create_category_api_v1_document_categories_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Category */
+        patch: operations["update_category_api_v1_document_categories__category_id__patch"];
         trace?: never;
     };
     "/api/v1/documents": {
@@ -514,6 +568,160 @@ export interface paths {
         };
         /** Document Versions */
         get: operations["document_versions_api_v1_documents__document_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feed Status */
+        get: operations["feed_status_api_v1_erp_feeds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/feeds/{feed}/current-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Current Data */
+        get: operations["download_current_data_api_v1_erp_feeds__feed__current_data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/feeds/{feed}/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect */
+        post: operations["inspect_api_v1_erp_feeds__feed__inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/feeds/{feed}/mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Mapping */
+        get: operations["get_mapping_api_v1_erp_feeds__feed__mapping_get"];
+        /** Save Mapping */
+        put: operations["save_mapping_api_v1_erp_feeds__feed__mapping_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/feeds/{feed}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Template */
+        get: operations["download_template_api_v1_erp_feeds__feed__template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/feeds/{feed}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_v1_erp_feeds__feed__uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/sync-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_erp_sync_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/sync-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_erp_sync_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erp/sync-runs/{run_id}/errors.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Error Report */
+        get: operations["error_report_api_v1_erp_sync_runs__run_id__errors_xlsx_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -681,6 +889,59 @@ export interface paths {
         head?: never;
         /** Update Group */
         patch: operations["update_group_api_v1_groups__group_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/insurers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Insurers */
+        get: operations["list_insurers_api_v1_insurers_get"];
+        put?: never;
+        /** Create Insurer */
+        post: operations["create_insurer_api_v1_insurers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/insurers/{insurer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Insurer */
+        delete: operations["delete_insurer_api_v1_insurers__insurer_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Insurer */
+        patch: operations["update_insurer_api_v1_insurers__insurer_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/letter-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Letters */
+        get: operations["list_letters_api_v1_letter_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/me": {
@@ -1030,6 +1291,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Policies */
+        get: operations["list_policies_api_v1_policies_get"];
+        put?: never;
+        /** Create Policy */
+        post: operations["create_policy_api_v1_policies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policies/{policy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Policy */
+        get: operations["get_policy_api_v1_policies__policy_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Policy */
+        patch: operations["update_policy_api_v1_policies__policy_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/policies/{policy_id}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace Coverage */
+        put: operations["replace_coverage_api_v1_policies__policy_id__coverage_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policies/{policy_id}/instalments/{instalment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Instalment */
+        patch: operations["update_instalment_api_v1_policies__policy_id__instalments__instalment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/policies/{policy_id}/instalments/{instalment_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Payment */
+        post: operations["record_payment_api_v1_policies__policy_id__instalments__instalment_id__payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policy-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Types */
+        get: operations["list_types_api_v1_policy_types_get"];
+        put?: never;
+        /** Create Type */
+        post: operations["create_type_api_v1_policy_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policy-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Type */
+        patch: operations["update_type_api_v1_policy_types__type_id__patch"];
+        trace?: never;
+    };
     "/api/v1/retention-rules": {
         parameters: {
             query?: never;
@@ -1219,6 +1602,57 @@ export interface paths {
          * @description Support sessions are stateless: the grant decides, the client just stops sending X-Company-Id.
          */
         post: operations["leave_support_session_api_v1_support_sessions_current_leave_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timeline-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Timelines */
+        get: operations["list_timelines_api_v1_timeline_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timeline-defaults/{default_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Timeline */
+        delete: operations["delete_timeline_api_v1_timeline_defaults__default_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/timeline-defaults/{policy_type_id}/{insurer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Timeline */
+        put: operations["put_timeline_api_v1_timeline_defaults__policy_type_id___insurer_id__put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1495,6 +1929,21 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** CategoryIn */
+        CategoryIn: {
+            /**
+             * Attached To
+             * @enum {string}
+             */
+            attached_to: "policy" | "claim" | "company";
+            /** Name */
+            name: string;
+            /**
+             * Tracks Expiry
+             * @default false
+             */
+            tracks_expiry: boolean;
+        };
         /** CategoryList */
         CategoryList: {
             /** Items */
@@ -1517,6 +1966,30 @@ export interface components {
             /** Tracks Expiry */
             tracks_expiry: boolean;
         };
+        /** CategoryRow */
+        CategoryRow: {
+            /**
+             * Attached To
+             * @enum {string}
+             */
+            attached_to: "policy" | "claim" | "company";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tracks Expiry */
+            tracks_expiry: boolean;
+        };
+        /** CategoryUpdate */
+        CategoryUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Tracks Expiry */
+            tracks_expiry?: boolean | null;
+        };
         /** ChallengeOnly */
         ChallengeOnly: {
             /** Challenge Token */
@@ -1531,6 +2004,61 @@ export interface components {
              * @enum {string}
              */
             next: "totp" | "mfa_setup" | "password_change";
+        };
+        /** ChecklistIn */
+        ChecklistIn: {
+            /**
+             * Claim Stage
+             * @enum {string}
+             */
+            claim_stage: "reported" | "insurer_notified" | "survey" | "documents" | "assessment" | "settlement" | "closed";
+            /** Document Name */
+            document_name: string;
+            /** Insurer Id */
+            insurer_id?: string | null;
+            /**
+             * Mandatory
+             * @default true
+             */
+            mandatory: boolean;
+            /**
+             * Policy Type Id
+             * Format: uuid
+             */
+            policy_type_id: string;
+        };
+        /** ChecklistOut */
+        ChecklistOut: {
+            /**
+             * Claim Stage
+             * @enum {string}
+             */
+            claim_stage: "reported" | "insurer_notified" | "survey" | "documents" | "assessment" | "settlement" | "closed";
+            /** Document Name */
+            document_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Insurer Id */
+            insurer_id: string | null;
+            /** Mandatory */
+            mandatory: boolean;
+            /**
+             * Policy Type Id
+             * Format: uuid
+             */
+            policy_type_id: string;
+        };
+        /** ChecklistUpdate */
+        ChecklistUpdate: {
+            /** Claim Stage */
+            claim_stage?: ("reported" | "insurer_notified" | "survey" | "documents" | "assessment" | "settlement" | "closed") | null;
+            /** Document Name */
+            document_name?: string | null;
+            /** Mandatory */
+            mandatory?: boolean | null;
         };
         /** CompanyCreate */
         CompanyCreate: {
@@ -1648,6 +2176,85 @@ export interface components {
             /** Withdrawn By */
             withdrawn_by: string | null;
         };
+        /** CoverageIn */
+        CoverageIn: {
+            /** Asset Class */
+            asset_class?: string | null;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "asset" | "stock";
+            /**
+             * Plant Id
+             * Format: uuid
+             */
+            plant_id: string;
+            /** Stock Category */
+            stock_category?: ("RM" | "WIP" | "FG") | null;
+            /** Storage Location Id */
+            storage_location_id?: string | null;
+            /** Sum Insured */
+            sum_insured?: number | string | null;
+        };
+        /** CoverageLineOut */
+        CoverageLineOut: {
+            /** Asset Class */
+            asset_class: string | null;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "asset" | "stock";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Plant Code */
+            plant_code: string;
+            /**
+             * Plant Id
+             * Format: uuid
+             */
+            plant_id: string;
+            result: components["schemas"]["CoverageResultOut"] | null;
+            /** Stock Category */
+            stock_category: string | null;
+            /** Storage Location Id */
+            storage_location_id: string | null;
+            /** Sum Insured */
+            sum_insured: string | null;
+        };
+        /** CoverageReplace */
+        CoverageReplace: {
+            /** Lines */
+            lines: components["schemas"]["CoverageIn"][];
+        };
+        /** CoverageResultOut */
+        CoverageResultOut: {
+            /** As On Date */
+            as_on_date: string | null;
+            /** Days Old */
+            days_old: number | null;
+            /** Freshness */
+            freshness: ("synced" | "stale") | null;
+            /** Gap */
+            gap: string;
+            /** Label */
+            label: string;
+            /** Shared */
+            shared: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "under_insured" | "near_limit" | "adequate" | "over_insured" | "no_data";
+            /** Sum Insured */
+            sum_insured: string;
+            /** Value */
+            value: string | null;
+        };
         /** CurrentUser */
         CurrentUser: {
             company: components["schemas"]["Scope"] | null;
@@ -1712,7 +2319,7 @@ export interface components {
              * Scan Status
              * @enum {string}
              */
-            scan_status: "pending" | "clean" | "infected";
+            scan_status: "pending" | "clean" | "infected" | "rejected";
             /** Size Bytes */
             size_bytes: number;
             /** Uploaded By */
@@ -1761,6 +2368,45 @@ export interface components {
         };
         /** EmptyBody */
         EmptyBody: Record<string, never>;
+        /** FeedStatusList */
+        FeedStatusList: {
+            /** Items */
+            items: components["schemas"]["FeedStatusOut"][];
+        };
+        /** FeedStatusOut */
+        FeedStatusOut: {
+            /** As On Date */
+            as_on_date: string | null;
+            /** Days Old */
+            days_old: number | null;
+            /**
+             * Feed
+             * @enum {string}
+             */
+            feed: "org" | "assets" | "inventory";
+            /** Label */
+            label: string;
+            /** Last Update */
+            last_update: string | null;
+            /** Plant Code */
+            plant_code: string | null;
+            /** Plant Id */
+            plant_id: string | null;
+            /** Records */
+            records: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "upload" | "api";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "synced" | "stale" | "no_data";
+            /** Sync Run Id */
+            sync_run_id: string | null;
+        };
         /** FirstAdmin */
         FirstAdmin: {
             /**
@@ -1922,6 +2568,97 @@ export interface components {
             /** Ids */
             ids: string[];
         };
+        /** InspectIn */
+        InspectIn: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+        };
+        /** InspectOut */
+        InspectOut: {
+            /** Current Template Version */
+            current_template_version: number;
+            /** File Name */
+            file_name: string;
+            /** Headers */
+            headers: string[];
+            /** Portal Fields */
+            portal_fields: string[];
+            /** Required Fields */
+            required_fields: string[];
+            /** Rows */
+            rows: number;
+            /** Suggested Mapping */
+            suggested_mapping: {
+                [key: string]: string;
+            };
+            /** Template Version */
+            template_version: number | null;
+        };
+        /** InstalmentOut */
+        InstalmentOut: {
+            /** Amount */
+            amount: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instalment No */
+            instalment_no: number;
+            /** Paid On */
+            paid_on: string | null;
+            /** Payment Ref */
+            payment_ref: string | null;
+            /** Receipt Document Id */
+            receipt_document_id: string | null;
+        };
+        /** InstalmentUpdate */
+        InstalmentUpdate: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Due Date */
+            due_date?: string | null;
+        };
+        /** InsurerIn */
+        InsurerIn: {
+            /** Default Claims Email */
+            default_claims_email?: string | null;
+            /** Irdai Reg No */
+            irdai_reg_no?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** InsurerOut */
+        InsurerOut: {
+            /** Default Claims Email */
+            default_claims_email: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Irdai Reg No */
+            irdai_reg_no: string | null;
+            /** Name */
+            name: string;
+        };
+        /** InsurerUpdate */
+        InsurerUpdate: {
+            /** Default Claims Email */
+            default_claims_email?: string | null;
+            /** Irdai Reg No */
+            irdai_reg_no?: string | null;
+            /** Name */
+            name?: string | null;
+        };
         /** InviteAcceptRequest */
         InviteAcceptRequest: {
             /** Password */
@@ -1941,6 +2678,23 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** LetterTemplateOut */
+        LetterTemplateOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Type */
+            type: string;
+            /** Version */
+            version: number;
+        };
         /** Liveness */
         Liveness: {
             /**
@@ -1949,6 +2703,25 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** MappingIn */
+        MappingIn: {
+            /** Mapping */
+            mapping: {
+                [key: string]: string;
+            };
+        };
+        /** MappingOut */
+        MappingOut: {
+            /**
+             * Feed
+             * @enum {string}
+             */
+            feed: "org" | "assets" | "inventory";
+            /** Mapping */
+            mapping: {
+                [key: string]: string;
+            };
         };
         /** MfaSetupConfirmRequest */
         MfaSetupConfirmRequest: {
@@ -2050,6 +2823,41 @@ export interface components {
             /** Unread Count */
             unread_count: number;
         };
+        /** Page[ChecklistOut] */
+        Page_ChecklistOut_: {
+            /** Items */
+            items: components["schemas"]["ChecklistOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** Page[InsurerOut] */
+        Page_InsurerOut_: {
+            /** Items */
+            items: components["schemas"]["InsurerOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** Page[LetterTemplateOut] */
+        Page_LetterTemplateOut_: {
+            /** Items */
+            items: components["schemas"]["LetterTemplateOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** Page[PolicyTypeOut] */
+        Page_PolicyTypeOut_: {
+            /** Items */
+            items: components["schemas"]["PolicyTypeOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** Page[TimelineOut] */
+        Page_TimelineOut_: {
+            /** Items */
+            items: components["schemas"]["TimelineOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
         /** PasswordRules */
         PasswordRules: {
             /** Rules */
@@ -2059,6 +2867,18 @@ export interface components {
         PauseIn: {
             /** Reason */
             reason: string;
+        };
+        /** PaymentIn */
+        PaymentIn: {
+            /**
+             * Paid On
+             * Format: date
+             */
+            paid_on: string;
+            /** Payment Ref */
+            payment_ref: string;
+            /** Receipt Document Id */
+            receipt_document_id?: string | null;
         };
         /** PermissionList */
         PermissionList: {
@@ -2132,6 +2952,280 @@ export interface components {
             subscriptions_ending_30_days: components["schemas"]["SubscriptionOut"][];
             /** Subscriptions Requested */
             subscriptions_requested: number;
+        };
+        /** PolicyIn */
+        PolicyIn: {
+            /** Broker */
+            broker?: string | null;
+            /** Coordinator User Id */
+            coordinator_user_id?: string | null;
+            /** Coverage */
+            coverage?: components["schemas"]["CoverageIn"][];
+            /**
+             * Deductible
+             * @default 0
+             */
+            deductible: number | string;
+            /** Document Days */
+            document_days?: number | null;
+            /** Insurer Claims Email */
+            insurer_claims_email?: string | null;
+            /**
+             * Insurer Id
+             * Format: uuid
+             */
+            insurer_id: string;
+            /** Intimation Days */
+            intimation_days?: number | null;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /** Policy No */
+            policy_no: string;
+            /**
+             * Policy Type Id
+             * Format: uuid
+             */
+            policy_type_id: string;
+            /**
+             * Premium Frequency
+             * @default annual
+             * @enum {string}
+             */
+            premium_frequency: "annual" | "half_yearly" | "quarterly" | "monthly";
+            /**
+             * Premium Total
+             * @default 0
+             */
+            premium_total: number | string;
+            /** Renewal Date */
+            renewal_date?: string | null;
+            /** Renewed From Policy Id */
+            renewed_from_policy_id?: string | null;
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "draft" | "active" | "cancelled";
+            /** Sum Insured */
+            sum_insured: number | string;
+            /** Survey Days */
+            survey_days?: number | null;
+        };
+        /** PolicyOut */
+        PolicyOut: {
+            /** Broker */
+            broker: string | null;
+            /** Coordinator User Id */
+            coordinator_user_id: string | null;
+            /** Coverage */
+            coverage: components["schemas"]["CoverageLineOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deductible */
+            deductible: string;
+            /** Document Days */
+            document_days: number | null;
+            /** Erp Feeds */
+            erp_feeds: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instalments */
+            instalments: components["schemas"]["InstalmentOut"][];
+            /** Insurer Claims Email */
+            insurer_claims_email: string | null;
+            /**
+             * Insurer Id
+             * Format: uuid
+             */
+            insurer_id: string;
+            /** Insurer Name */
+            insurer_name: string;
+            /** Intimation Days */
+            intimation_days: number | null;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /** Plant Ids */
+            plant_ids: string[];
+            /** Policy No */
+            policy_no: string;
+            /**
+             * Policy Type Id
+             * Format: uuid
+             */
+            policy_type_id: string;
+            /**
+             * Premium Frequency
+             * @enum {string}
+             */
+            premium_frequency: "annual" | "half_yearly" | "quarterly" | "monthly";
+            /** Premium Total */
+            premium_total: string;
+            /** Register Only */
+            register_only: boolean;
+            /** Renewal Date */
+            renewal_date: string | null;
+            /** Renewed From Policy Id */
+            renewed_from_policy_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "active" | "cancelled";
+            /** Sum Insured */
+            sum_insured: string;
+            /** Survey Days */
+            survey_days: number | null;
+            /** Type Code */
+            type_code: string;
+            /** Type Name */
+            type_name: string;
+        };
+        /** PolicyPage */
+        PolicyPage: {
+            /** Items */
+            items: components["schemas"]["PolicySummary"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** PolicySummary */
+        PolicySummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Insurer Id
+             * Format: uuid
+             */
+            insurer_id: string;
+            /** Insurer Name */
+            insurer_name: string;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /** Plant Ids */
+            plant_ids: string[];
+            /** Policy No */
+            policy_no: string;
+            /**
+             * Policy Type Id
+             * Format: uuid
+             */
+            policy_type_id: string;
+            /** Premium Total */
+            premium_total: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "active" | "cancelled";
+            /** Sum Insured */
+            sum_insured: string;
+            /** Type Name */
+            type_name: string;
+        };
+        /** PolicyTypeIn */
+        PolicyTypeIn: {
+            /** Code */
+            code: string;
+            /** Erp Feeds */
+            erp_feeds?: ("org" | "assets" | "inventory")[];
+            /** Name */
+            name: string;
+        };
+        /** PolicyTypeOut */
+        PolicyTypeOut: {
+            /** Code */
+            code: string;
+            /** Erp Feeds */
+            erp_feeds: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Register Only */
+            register_only: boolean;
+        };
+        /** PolicyTypeUpdate */
+        PolicyTypeUpdate: {
+            /** Erp Feeds */
+            erp_feeds?: ("org" | "assets" | "inventory")[] | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** PolicyUpdate */
+        PolicyUpdate: {
+            /** Broker */
+            broker?: string | null;
+            /** Coordinator User Id */
+            coordinator_user_id?: string | null;
+            /** Deductible */
+            deductible?: number | string | null;
+            /** Document Days */
+            document_days?: number | null;
+            /** Insurer Claims Email */
+            insurer_claims_email?: string | null;
+            /** Insurer Id */
+            insurer_id?: string | null;
+            /** Intimation Days */
+            intimation_days?: number | null;
+            /** Period From */
+            period_from?: string | null;
+            /** Period To */
+            period_to?: string | null;
+            /** Policy No */
+            policy_no?: string | null;
+            /** Premium Frequency */
+            premium_frequency?: ("annual" | "half_yearly" | "quarterly" | "monthly") | null;
+            /** Premium Total */
+            premium_total?: number | string | null;
+            /** Renewal Date */
+            renewal_date?: string | null;
+            /** Status */
+            status?: ("draft" | "active" | "cancelled") | null;
+            /** Sum Insured */
+            sum_insured?: number | string | null;
+            /** Survey Days */
+            survey_days?: number | null;
         };
         /** Preferences */
         Preferences: {
@@ -2247,6 +3341,19 @@ export interface components {
             permissions?: ("policies.view" | "policies.edit" | "premiums.record" | "documents.upload" | "incidents.report" | "incidents.review" | "claims.work" | "claims.email" | "claims.approve_submission" | "claims.confirm_settlement" | "data.upload" | "reports.view")[] | null;
             /** Plant Scoped */
             plant_scoped?: boolean | null;
+        };
+        /** RowErrorOut */
+        RowErrorOut: {
+            /** Code */
+            code: string;
+            /** Column */
+            column: string | null;
+            /** Message */
+            message: string;
+            /** Row */
+            row: number;
+            /** Value */
+            value?: string | null;
         };
         /** Scope */
         Scope: {
@@ -2381,6 +3488,115 @@ export interface components {
              */
             mode: "read_only" | "read_write";
         };
+        /** SyncRunOut */
+        SyncRunOut: {
+            /**
+             * As On Date
+             * Format: date
+             */
+            as_on_date: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Count */
+            error_count: number;
+            /**
+             * Feed
+             * @enum {string}
+             */
+            feed: "org" | "assets" | "inventory";
+            /** File Document Id */
+            file_document_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Plant Id */
+            plant_id: string | null;
+            /** Rows Loaded */
+            rows_loaded: number;
+            /** Rows Total */
+            rows_total: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "upload" | "api";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "validating" | "rejected" | "loaded";
+            /** Uploaded By */
+            uploaded_by: string | null;
+        };
+        /** SyncRunPage */
+        SyncRunPage: {
+            /** Items */
+            items: components["schemas"]["SyncRunOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** TimelineIn */
+        TimelineIn: {
+            /** Document Days */
+            document_days: number;
+            /** Intimation Days */
+            intimation_days: number;
+            /** Survey Days */
+            survey_days: number;
+        };
+        /** TimelineOut */
+        TimelineOut: {
+            /** Document Days */
+            document_days: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Insurer Id
+             * Format: uuid
+             */
+            insurer_id: string;
+            /** Intimation Days */
+            intimation_days: number;
+            /**
+             * Policy Type Id
+             * Format: uuid
+             */
+            policy_type_id: string;
+            /** Survey Days */
+            survey_days: number;
+        };
+        /** UploadIn */
+        UploadIn: {
+            /**
+             * As On Date
+             * Format: date
+             */
+            as_on_date: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Mapping */
+            mapping?: {
+                [key: string]: string;
+            } | null;
+            /** Plant Id */
+            plant_id?: string | null;
+            /**
+             * Validate Only
+             * @default false
+             */
+            validate_only: boolean;
+        };
         /** UploadRequest */
         UploadRequest: {
             /** Category Id */
@@ -2407,6 +3623,28 @@ export interface components {
             sha256: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** UploadResult */
+        UploadResult: {
+            /** Error Count */
+            error_count: number;
+            /** Error Report Url */
+            error_report_url: string | null;
+            /** Errors */
+            errors: components["schemas"]["RowErrorOut"][];
+            /** Rows Loaded */
+            rows_loaded: number;
+            /** Rows Total */
+            rows_total: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "loaded" | "rejected" | "validated";
+            /** Sync Run Id */
+            sync_run_id: string | null;
+            /** Truncated */
+            truncated: boolean;
         };
         /** UploadStarted */
         UploadStarted: {
@@ -3045,6 +4283,138 @@ export interface operations {
             };
         };
     };
+    list_checklist_api_v1_checklist_items_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                policy_type_id?: string | null;
+                insurer_id?: string | null;
+                claim_stage?: ("reported" | "insurer_notified" | "survey" | "documents" | "assessment" | "settlement" | "closed") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ChecklistOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_checklist_api_v1_checklist_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_checklist_api_v1_checklist_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_checklist_api_v1_checklist_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_companies_api_v1_companies_get: {
         parameters: {
             query?: {
@@ -3423,6 +4793,74 @@ export interface operations {
             };
         };
     };
+    create_category_api_v1_document_categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_category_api_v1_document_categories__category_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_documents_api_v1_documents_get: {
         parameters: {
             query?: {
@@ -3633,6 +5071,321 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    feed_status_api_v1_erp_feeds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedStatusList"];
+                };
+            };
+        };
+    };
+    download_current_data_api_v1_erp_feeds__feed__current_data_get: {
+        parameters: {
+            query?: {
+                plant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                feed: "org" | "assets" | "inventory";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_api_v1_erp_feeds__feed__inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feed: "org" | "assets" | "inventory";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mapping_api_v1_erp_feeds__feed__mapping_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feed: "org" | "assets" | "inventory";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_mapping_api_v1_erp_feeds__feed__mapping_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feed: "org" | "assets" | "inventory";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MappingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_template_api_v1_erp_feeds__feed__template_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feed: "org" | "assets" | "inventory";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_v1_erp_feeds__feed__uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feed: "org" | "assets" | "inventory";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_erp_sync_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                feed?: ("org" | "assets" | "inventory") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncRunPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_erp_sync_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    error_report_api_v1_erp_sync_runs__run_id__errors_xlsx_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -4082,6 +5835,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_insurers_api_v1_insurers_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_InsurerOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_insurer_api_v1_insurers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsurerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsurerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_insurer_api_v1_insurers__insurer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                insurer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_insurer_api_v1_insurers__insurer_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                insurer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsurerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsurerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_letters_api_v1_letter_templates_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_LetterTemplateOut_"];
                 };
             };
             /** @description Validation Error */
@@ -4911,6 +6826,349 @@ export interface operations {
             };
         };
     };
+    list_policies_api_v1_policies_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                policy_type_id?: string | null;
+                insurer_id?: string | null;
+                plant_id?: string | null;
+                status?: ("draft" | "active" | "cancelled") | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_policy_api_v1_policies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_policy_api_v1_policies__policy_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_policy_api_v1_policies__policy_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_coverage_api_v1_policies__policy_id__coverage_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverageReplace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_instalment_api_v1_policies__policy_id__instalments__instalment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+                instalment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstalmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstalmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_payment_api_v1_policies__policy_id__instalments__instalment_id__payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+                instalment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstalmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_types_api_v1_policy_types_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PolicyTypeOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_type_api_v1_policy_types_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyTypeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_type_api_v1_policy_types__type_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     retention_rules_api_v1_retention_rules_get: {
         parameters: {
             query?: never;
@@ -5393,6 +7651,105 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_timelines_api_v1_timeline_defaults_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                policy_type_id?: string | null;
+                insurer_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TimelineOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_timeline_api_v1_timeline_defaults__default_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                default_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_timeline_api_v1_timeline_defaults__policy_type_id___insurer_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_type_id: string;
+                insurer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimelineIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineOut"];
+                };
             };
             /** @description Validation Error */
             422: {
