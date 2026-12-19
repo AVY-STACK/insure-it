@@ -185,7 +185,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/users',
     title: 'Users',
     area: 'company',
-    built: false,
+    built: true,
     nav: { label: 'Users and access', icon: 'users' },
     adminOnly: true,
   }),
@@ -194,7 +194,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/roles',
     title: 'Roles',
     area: 'company',
-    built: false,
+    built: true,
     adminOnly: true,
   }),
   r({
@@ -202,7 +202,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/support',
     title: 'Support access',
     area: 'company',
-    built: false,
+    built: true,
     adminOnly: true,
   }),
   r({
@@ -210,7 +210,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/audit',
     title: 'Audit log',
     area: 'company',
-    built: false,
+    built: true,
     adminOnly: true,
   }),
   r({
@@ -218,7 +218,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/email',
     title: 'Email',
     area: 'company',
-    built: false,
+    built: true,
     adminOnly: true,
   }),
   r({
@@ -226,7 +226,15 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/privacy',
     title: 'Privacy and consent',
     area: 'company',
-    built: false,
+    built: true,
+    adminOnly: true,
+  }),
+  r({
+    id: 'C13g',
+    path: '/access/plants',
+    title: 'Plants',
+    area: 'company',
+    built: true,
     adminOnly: true,
   }),
   r({
@@ -234,7 +242,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/users/new',
     title: 'Add user',
     area: 'company',
-    built: false,
+    built: true,
     adminOnly: true,
   }),
   r({
@@ -242,15 +250,15 @@ export const companyRoutes: RouteDef[] = [
     path: '/access/users/:userId/edit',
     title: 'Edit user',
     area: 'company',
-    built: false,
+    built: true,
     adminOnly: true,
   }),
 ];
 
 /** Every signed-in tier. Not in the nav; reached from the user menu. */
 export const accountRoutes: RouteDef[] = [
-  r({ id: 'C15', path: '/profile', title: 'My profile', area: 'company', built: false }),
-  r({ id: 'C16', path: '/privacy', title: 'My privacy', area: 'company', built: false }),
+  r({ id: 'C15', path: '/profile', title: 'My profile', area: 'company', built: true }),
+  r({ id: 'C16', path: '/privacy', title: 'My privacy', area: 'company', built: true }),
 ];
 
 export const groupRoutes: RouteDef[] = [
@@ -259,7 +267,7 @@ export const groupRoutes: RouteDef[] = [
     path: '/group',
     title: 'Group overview',
     area: 'group',
-    built: false,
+    built: true,
     nav: { label: 'Overview', icon: 'home' },
   }),
   r({
@@ -267,7 +275,7 @@ export const groupRoutes: RouteDef[] = [
     path: '/group/companies',
     title: 'Companies',
     area: 'group',
-    built: false,
+    built: true,
     nav: { label: 'Companies', icon: 'building' },
   }),
   r({
@@ -275,8 +283,46 @@ export const groupRoutes: RouteDef[] = [
     path: '/group/admins',
     title: 'Group admins',
     area: 'group',
-    built: false,
+    built: true,
     nav: { label: 'Group admins', icon: 'users' },
+  }),
+];
+
+export const groupExtraRoutes: RouteDef[] = [
+  r({
+    id: 'G1b',
+    path: '/group/support',
+    title: 'Support access',
+    area: 'group',
+    built: true,
+    nav: { label: 'Support access', icon: 'shield' },
+  }),
+  r({ id: 'G2b', path: '/group/companies/new', title: 'Add company', area: 'group', built: true }),
+  r({ id: 'G3a', path: '/group/admins/new', title: 'Add Group Admin', area: 'group', built: true }),
+  r({
+    id: 'G3b',
+    path: '/group/admins/:userId/edit',
+    title: 'Edit Group Admin',
+    area: 'group',
+    built: true,
+  }),
+];
+
+export const platformExtraRoutes: RouteDef[] = [
+  r({ id: 'A2b', path: '/platform/groups/new', title: 'Add group', area: 'platform', built: true }),
+  r({
+    id: 'A11a',
+    path: '/platform/users/new',
+    title: 'Add Platform user',
+    area: 'platform',
+    built: true,
+  }),
+  r({
+    id: 'A11b',
+    path: '/platform/users/:userId/edit',
+    title: 'Edit Platform user',
+    area: 'platform',
+    built: true,
   }),
 ];
 
@@ -286,7 +332,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform',
     title: 'Platform overview',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Overview', icon: 'home' },
   }),
   r({
@@ -294,7 +340,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/groups',
     title: 'Groups and subscriptions',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Groups and subscriptions', icon: 'building' },
   }),
   r({
@@ -302,7 +348,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/template-approvals',
     title: 'Template approvals',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Template approvals', icon: 'clipboard' },
   }),
   r({
@@ -310,7 +356,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/support-grants',
     title: 'Support grants',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Support grants', icon: 'shield' },
   }),
   r({
@@ -350,7 +396,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/consent-notices',
     title: 'Consent notices',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Consent notices', icon: 'file', section: 'Setup' },
   }),
   r({
@@ -358,7 +404,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/retention-rules',
     title: 'Retention rules',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Retention rules', icon: 'database', section: 'Setup' },
   }),
   r({
@@ -366,7 +412,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/users',
     title: 'Platform users',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Platform users', icon: 'users' },
   }),
   r({
@@ -374,7 +420,7 @@ export const platformRoutes: RouteDef[] = [
     path: '/platform/audit-log',
     title: 'Audit log',
     area: 'platform',
-    built: false,
+    built: true,
     nav: { label: 'Audit log', icon: 'clipboard' },
   }),
 ];
@@ -383,7 +429,9 @@ export const signedInRoutes: RouteDef[] = [
   ...companyRoutes,
   ...accountRoutes,
   ...groupRoutes,
+  ...groupExtraRoutes,
   ...platformRoutes,
+  ...platformExtraRoutes,
 ];
 
 export const HOME_BY_TIER = { company: '/', group: '/group', platform: '/platform' } as const;

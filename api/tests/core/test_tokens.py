@@ -158,8 +158,6 @@ def test_origin_must_match_exactly() -> None:
         {"hmac_secret": SecretStr("a" * 32), "jwt_secret": SecretStr("a" * 32)},
         {"app_origin": "http://app.example.in"},
         {"kms_key_id": ""},
-        {"database_url": "postgresql+asyncpg://u@h/db"},
-        {"owner_database_url": "postgresql+asyncpg://u@h/db?ssl=disable"},
     ],
 )
 def test_production_settings_fail_closed(kw: dict[str, object]) -> None:
@@ -173,6 +171,31 @@ def test_production_settings_fail_closed(kw: dict[str, object]) -> None:
     assert Settings(**good).env == "production"  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         Settings(**{**good, **kw})  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("name", "url"),
+    [
+        ("database_url", "postgresql+asyncpg://u@h/db"),
+        ("database_url", "postgresql+asyncpg://u@h/db?ssl=disable"),
+        ("database_url", "postgresql+asyncpg://u@h/db?sslmode=require"),  # asyncpg does not read sslmode
+        ("worker_database_url", "postgresql+asyncpg://u@h/db?ssl=prefer"),
+        ("owner_database_url", "postgresql+asyncpg://u@h/db?ssl=true"),
+    ],
+)
+def test_production_refuses_database_urls_without_a_verifiable_tls_mode(name: str, url: str) -> None:
+    s = Settings(env="production", jwt_secret=SecretStr("j" * 40), hmac_secret=SecretStr("h" * 40),
+                 kms_key_id="k", app_origin="https://app.example.in", **{name: url})  # type: ignore[arg-type]  # fmt: skip
+    with pytest.raises(ValueError):
+        s.require_tls(name)
+
+
+def test_only_the_urls_a_process_uses_are_checked() -> None:
+    s = Settings(env="production", jwt_secret=SecretStr("j" * 40), hmac_secret=SecretStr("h" * 40),
+                 kms_key_id="k", app_origin="https://app.example.in",
+                 database_url="postgresql+asyncpg://u@h/db?ssl=verify-full")  # fmt: skip
+    s.require_tls("database_url")  # the API holds no owner URL and is not asked about it
+    Settings(env="local").require_tls("database_url")  # no TLS needed outside production
 
 
 def test_env_has_no_default(monkeypatch: pytest.MonkeyPatch) -> None:

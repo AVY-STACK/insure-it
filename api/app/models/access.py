@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.context import Tier
-from app.models.base import Base, Record, TenantRecord
+from app.models.base import Base, Record, TenantRecord, secret
 from app.models.enums import InvitePurpose, SubscriptionStatus, UserPreferenceTheme, UserStatus
 
 
@@ -23,8 +23,8 @@ class User(Record):
     email_enc: Mapped[bytes | None]
     email_hmac: Mapped[bytes | None]
     phone_enc: Mapped[bytes | None]
-    password_hash: Mapped[str | None]
-    totp_secret_enc: Mapped[bytes | None]
+    password_hash: Mapped[str | None] = secret()
+    totp_secret_enc: Mapped[bytes | None] = secret()
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
     mfa_enabled: Mapped[bool] = mapped_column(server_default=FetchedValue())
     status: Mapped[UserStatus] = mapped_column(Text, server_default=FetchedValue())
@@ -36,7 +36,7 @@ class RecoveryCode(Record):
     __tablename__ = "recovery_codes"
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
-    code_hash: Mapped[str]
+    code_hash: Mapped[bytes] = secret()
     used_at: Mapped[datetime | None]
 
 
@@ -45,7 +45,7 @@ class RefreshToken(Record):
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     family_id: Mapped[UUID]
-    token_hash: Mapped[bytes]
+    token_hash: Mapped[bytes] = secret()
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]
@@ -56,7 +56,7 @@ class Invite(Record):
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     purpose: Mapped[InvitePurpose] = mapped_column(Text, server_default=FetchedValue())
-    token_hash: Mapped[bytes]
+    token_hash: Mapped[bytes] = secret()
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
 

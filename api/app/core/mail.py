@@ -5,9 +5,10 @@ transaction commits (a link must never be sent for a row that was rolled back). 
 import logging
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from typing import Protocol
+from typing import Any, Protocol
 
 import aiosmtplib
+from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-untyped]
 
 from app.core.config import Settings, get_settings
 
@@ -57,4 +58,33 @@ class SmtpMailSender:
                 start_tls=self._s.smtp_starttls,
             )
         except (aiosmtplib.SMTPException, OSError) as exc:
+            log.error("mail_failed", extra={"error_type": type(exc).__name__, "job": message.kind})
+
+
+class SesMailSender:
+    """Amazon SES API (SESv2) with the task role: no SMTP credential to store or rotate (D-023)."""
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        self._s = settings or get_settings()
+
+    async def send(self, message: MailMessage) -> None:
+        import aioboto3  # only the SES backend needs it
+
+        session = aioboto3.Session()
+        try:
+            async with session.client("sesv2", region_name=self._s.aws_region) as ses:
+                args: dict[str, Any] = {
+                    "FromEmailAddress": self._s.mail_from,
+                    "Destination": {"ToAddresses": [message.to]},
+                    "Content": {
+                        "Simple": {
+                            "Subject": {"Data": message.subject, "Charset": "UTF-8"},
+                            "Body": {"Text": {"Data": message.body, "Charset": "UTF-8"}},
+                        }
+                    },
+                }
+                if self._s.ses_configuration_set:
+                    args["ConfigurationSetName"] = self._s.ses_configuration_set
+                await ses.send_email(**args)
+        except (BotoCoreError, ClientError) as exc:
             log.error("mail_failed", extra={"error_type": type(exc).__name__, "job": message.kind})

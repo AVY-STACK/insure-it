@@ -9,7 +9,8 @@ Every route declares how it is guarded, by using one of the guards below as a de
     platform()                    a platform-tier user (the platform tier has no company permissions)
 
 tests/core/test_route_guards.py walks every registered route and fails when one has no guard.
-RLS does not enforce role permissions, so this declaration is the only thing that does.
+RLS enforces tier, company, plant and admin rights, but not role permissions: for those, this declaration is
+the only check.
 
 The token only names the user and the session. Status, tier, scope, roles and plants are read from the
 database on every request. A Group Admin's or a support session's company comes from X-Company-Id, checked
@@ -241,6 +242,7 @@ class Guard:
             plant_ids=None,
             request_id=info.request_id,
             ip=info.ip,
+            is_admin=bool(row.is_admin),
         )
         async with tenant_session(ctx) as session:
             alive = (
@@ -252,7 +254,7 @@ class Guard:
             if alive is None:
                 raise _unauthenticated()
             codes, plants = await _load(session, ctx)
-            if plants is not None:
+            if plants is not None and not row.is_admin:  # an admin works on the whole company
                 ctx = replace(ctx, plant_ids=plants)
                 await apply_context(session, ctx)
             company_id, support_mode = await _choose_company(

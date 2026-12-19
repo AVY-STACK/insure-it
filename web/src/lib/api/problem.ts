@@ -1,7 +1,8 @@
 /** RFC 7807 problem details mapped to one error class the UI can rely on. */
+/** A validation failure as the API reports it: where, and the rule broken. No echoed values. */
 export interface FieldProblem {
-  field: string;
-  message: string;
+  loc: (string | number)[];
+  type: string;
 }
 
 export interface ProblemBody {

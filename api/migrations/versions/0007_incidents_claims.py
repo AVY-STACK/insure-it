@@ -5,7 +5,18 @@ INC-YYYY-NNN and CLM-YYYY-NNN come from number_counters: one locked row per comp
 The year is the calendar year in India. A rolled-back insert may leave a gap; a number is never reused.
 """
 
-from migrations.helpers import TENANT_KEYS, actors, append_only, definer, drop, guard, run, tenant_table
+from migrations.helpers import (
+    TENANT_KEYS,
+    actors,
+    append_only,
+    definer,
+    drop,
+    drop_functions,
+    guard,
+    run,
+    same_plant_document,
+    tenant_table,
+)
 
 revision = "0007"
 down_revision = "0006"
@@ -53,7 +64,60 @@ BEGIN
   NEW.query_no := 'Q' || n;
   RETURN NEW;
 END $$
-"""  # noqa: S608
+"""  # noqa: S608  # nosec B608
+
+
+# The person who sets the pack hash is its preparer. Setting it again voids the approval, so the same
+# person can never prepare and approve, whatever the order or the columns sent.
+PACK = """
+CREATE FUNCTION fn_claim_pack() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE me uuid := app_user_id();
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF num_nonnulls(NEW.submission_pack_sha256, NEW.submission_prepared_by,
+        NEW.submission_approved_by, NEW.submission_approved_at) > 0 THEN
+      RAISE EXCEPTION 'a new claim has no submission pack' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF (NEW.submission_pack_sha256, NEW.submission_prepared_by, NEW.submission_approved_by,
+      NEW.submission_approved_at) IS NOT DISTINCT FROM (OLD.submission_pack_sha256,
+      OLD.submission_prepared_by, OLD.submission_approved_by, OLD.submission_approved_at) THEN
+    RETURN NEW;
+  END IF;
+  IF me IS NULL THEN
+    RAISE EXCEPTION 'only a signed-in person can prepare or approve a pack'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NEW.submission_pack_sha256 IS DISTINCT FROM OLD.submission_pack_sha256 THEN
+    IF NEW.submission_approved_by IS NOT NULL
+        AND NEW.submission_approved_by IS DISTINCT FROM OLD.submission_approved_by THEN
+      RAISE EXCEPTION 'a pack cannot be prepared and approved at once'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.submission_prepared_by := CASE WHEN NEW.submission_pack_sha256 IS NOT NULL THEN me END;
+    NEW.submission_approved_by := NULL;
+    NEW.submission_approved_at := NULL;
+    RETURN NEW;
+  END IF;
+  IF NEW.submission_prepared_by IS DISTINCT FROM OLD.submission_prepared_by THEN
+    RAISE EXCEPTION 'the preparer changes only with the pack' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NEW.submission_approved_by IS NULL THEN
+    NEW.submission_approved_at := NULL;
+  ELSIF NEW.submission_approved_by IS DISTINCT FROM OLD.submission_approved_by THEN
+    IF NEW.submission_approved_by <> me THEN
+      RAISE EXCEPTION 'approve as yourself' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.submission_approved_at := now();
+  ELSE
+    NEW.submission_approved_at := OLD.submission_approved_at;
+  END IF;
+  RETURN NEW;
+END $$
+--;
+CREATE TRIGGER trg_pack BEFORE INSERT OR UPDATE ON claims FOR EACH ROW EXECUTE FUNCTION fn_claim_pack()
+"""
 
 
 def _numbered(table: str, kind: str, column: str) -> None:
@@ -144,6 +208,7 @@ def _claims() -> None:
         plant_from="incident_id",
     )
     actors("claims", "submission_prepared_by", "submission_approved_by")
+    run(PACK)
     _numbered("claims", "CLM", "claim_no")
     guard("claims", "token", "OLD.email_token <> NEW.email_token", "the claim address cannot change")
     run("""
@@ -170,7 +235,8 @@ def _claim_children() -> None:
     _child(
         "claim_contacts",
         """role text NOT NULL CHECK (role IN ('insurer','surveyor','broker')),
-        name_enc bytea NOT NULL, email_enc bytea, phone_enc bytea""",
+        name_enc bytea NOT NULL, email_enc bytea, phone_enc bytea, anonymised_at timestamptz,
+        CHECK (anonymised_at IS NULL OR num_nonnulls(email_enc, phone_enc) = 0)""",
     )
     _child(
         "claim_status_history",
@@ -207,6 +273,7 @@ CREATE INDEX ix_claim_deadlines_due ON claim_deadlines (company_id, due_at)
         version integer NOT NULL DEFAULT 1 CHECK (version > 0), UNIQUE (id, claim_id)""",
         {"document_id": "documents"},
     )
+    same_plant_document("claim_documents")
     run("CREATE INDEX ix_claim_documents_item ON claim_documents (checklist_item_id)")
     _child(
         "queries",
@@ -254,4 +321,4 @@ def downgrade() -> None:
     drop("settlements", "query_documents", "queries", "claim_documents", "claim_deadlines")
     drop("claim_status_history", "claim_contacts", "claims", "incident_snapshots", "incident_policies")
     drop("incidents", "number_counters")
-    run("DROP FUNCTION fn_assign_query_no()\n--;\nDROP FUNCTION fn_assign_number()")
+    drop_functions("fn_claim_pack()", "fn_assign_query_no()", "fn_assign_number()")

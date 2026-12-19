@@ -17,6 +17,7 @@ class TenantContext:
     group_id: UUID | None = None
     company_id: UUID | None = None
     plant_ids: tuple[UUID, ...] | None = None  # None = no plant restriction
+    is_admin: bool = False  # the database refuses changes to users, roles and support access without it
     request_id: UUID = field(default_factory=uuid4)
     ip: str | None = None
 
@@ -24,7 +25,8 @@ class TenantContext:
 _SET = text(
     "SELECT set_config('app.user_id', :u, true), set_config('app.tier', :t, true),"
     " set_config('app.group_id', :g, true), set_config('app.company_id', :c, true),"
-    " set_config('app.plant_ids', :p, true), set_config('app.request_id', :r, true)"
+    " set_config('app.plant_ids', :p, true), set_config('app.request_id', :r, true),"
+    " set_config('app.is_admin', :a, true)"
 )
 
 
@@ -40,5 +42,6 @@ async def apply_context(session: AsyncSession, ctx: TenantContext) -> None:
             "c": str(ctx.company_id or ""),
             "p": plants,
             "r": str(ctx.request_id),
+            "a": "on" if ctx.is_admin else "",
         },
     )

@@ -93,9 +93,11 @@ def fill(path: str) -> str:
     return out
 
 
-def _call(route: Found, client: httpx.AsyncClient, headers: dict[str, str]) -> "object":
+async def _call(route: Found, client: httpx.AsyncClient, headers: dict[str, str]) -> httpx.Response:
     method = sorted(route.methods - {"HEAD", "OPTIONS"})[0]
-    return client.request(method, fill(route.path), headers=headers, json={} if method != "GET" else None)
+    return await client.request(
+        method, fill(route.path), headers=headers, json={} if method != "GET" else None
+    )
 
 
 @pytest.fixture
@@ -119,8 +121,8 @@ async def test_guarded_route_refuses_the_wrong_person(
     client: httpx.AsyncClient, personas: dict[str, dict[str, str]], route: Found, rule: Rule
 ) -> None:
     # nobody signed in, and a step-one token, are never enough
-    anonymous = await _call(route, client, {})  # type: ignore[misc]
-    assert anonymous.status_code == 401  # type: ignore[attr-defined]
+    anonymous = await _call(route, client, {})
+    assert anonymous.status_code == 401
     # who must be refused with 403
     refused = {
         "admin": ["reporter"] + (["company_admin"] if "company" not in rule.tiers else []),
@@ -130,8 +132,8 @@ async def test_guarded_route_refuses_the_wrong_person(
     if rule.kind == "admin" and "group" not in rule.tiers:
         refused.append("group_admin")
     for who in refused:
-        r = await _call(route, client, personas[who])  # type: ignore[misc]
-        assert r.status_code == 403, (who, route.path, r.text)  # type: ignore[attr-defined]
+        r = await _call(route, client, personas[who])
+        assert r.status_code == 403, (who, route.path, r.text)
 
 
 async def test_unknown_permission_codes_cannot_be_declared() -> None:

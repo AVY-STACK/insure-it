@@ -1,6 +1,6 @@
 """Base: context helpers, tenancy roots, support grants, RLS functions, audit log, data keys."""
 
-from migrations.helpers import BASE, drop, policy, run, secure
+from migrations.helpers import BASE, definer, drop, helper_rights, policy, run, secure
 
 revision = "0001"
 down_revision = None
@@ -22,6 +22,9 @@ $$ SELECT nullif(current_setting('app.group_id', true), '')::uuid $$
 --;
 CREATE FUNCTION app_company_id() RETURNS uuid LANGUAGE sql STABLE AS
 $$ SELECT nullif(current_setting('app.company_id', true), '')::uuid $$
+--;
+CREATE FUNCTION app_is_admin() RETURNS boolean LANGUAGE sql STABLE AS
+$$ SELECT coalesce(current_setting('app.is_admin', true), '') = 'on' $$
 """
 
 ACCESS = """
@@ -33,7 +36,7 @@ CREATE FUNCTION fn_has_grant(p_company uuid, p_write boolean) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.support_grants g JOIN public.companies c ON c.id = p_company
-    WHERE g.group_id = c.group_id AND (g.scope = 'group' OR g.company_id = c.id)
+    WHERE c.deleted_at IS NULL AND g.group_id = c.group_id AND (g.scope = 'group' OR g.company_id = c.id)
       AND g.revoked_at IS NULL AND g.deleted_at IS NULL
       AND g.starts_at <= clock_timestamp() AND g.ends_at > clock_timestamp()
       AND (NOT p_write OR g.mode = 'read_write')) $$
@@ -56,6 +59,21 @@ CREATE FUNCTION fn_plant_allowed(p_plant uuid) RETURNS boolean LANGUAGE sql STAB
   SELECT CASE coalesce(current_setting('app.plant_ids', true), '')
     WHEN '*' THEN true WHEN '' THEN false
     ELSE p_plant = ANY (current_setting('app.plant_ids', true)::uuid[]) END $$
+--;
+CREATE FUNCTION fn_readable_companies() RETURNS uuid[]
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT coalesce(array_agg(c.id), '{}') FROM public.companies c
+  WHERE CASE public.app_tier() WHEN 'company' THEN c.id = public.app_company_id()
+      WHEN 'group' THEN c.group_id = public.app_group_id()
+      WHEN 'platform' THEN c.group_id IN (SELECT g.group_id FROM public.support_grants g
+        WHERE g.ends_at > clock_timestamp() AND g.revoked_at IS NULL)
+      ELSE false END
+    AND public.fn_can_read_company(c.id) $$
+--;
+CREATE FUNCTION fn_writable_companies() RETURNS uuid[]
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT coalesce(array_agg(id), '{}') FROM unnest(public.fn_readable_companies()) AS id
+  WHERE public.fn_can_write_company(id) $$
 """
 
 GUARDS = """
@@ -98,6 +116,8 @@ CREATE TRIGGER trg_guard BEFORE INSERT OR UPDATE ON support_grants
 
 
 def upgrade() -> None:
+    # Functions are closed to PUBLIC from the start: each one is granted to the roles that need it.
+    run("ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC")
     run(FUNCTIONS)
     run(f"""
 CREATE TABLE groups ({BASE},
@@ -145,15 +165,16 @@ CREATE TRIGGER trg_alias BEFORE UPDATE ON companies FOR EACH ROW EXECUTE FUNCTIO
             f"GRANT SELECT ON {t} TO app_definer\n--;\n"
             f"CREATE POLICY p_definer ON {t} FOR SELECT TO app_definer USING (true)"
         )
-    run("GRANT CREATE ON SCHEMA public TO app_definer")
-    for f in (
+    helper_rights("app_tier()", "app_user_id()", "app_group_id()", "app_company_id()", "app_is_admin()")
+    helper_rights("fn_plant_allowed(uuid)")
+    definer(
         "fn_group_of(uuid)",
         "fn_has_grant(uuid, boolean)",
         "fn_can_read_company(uuid)",
         "fn_can_write_company(uuid)",
-    ):
-        run(f"ALTER FUNCTION {f} OWNER TO app_definer")
-    run("REVOKE CREATE ON SCHEMA public FROM app_definer")
+        "fn_readable_companies()",
+        "fn_writable_companies()",
+    )
     policy("groups", "app_tier() = 'platform' OR id = app_group_id()", "app_tier() = 'platform'")
     policy(
         "companies",
@@ -167,7 +188,7 @@ CREATE TRIGGER trg_alias BEFORE UPDATE ON companies FOR EACH ROW EXECUTE FUNCTIO
         " AND (company_id IS NULL OR fn_group_of(company_id) = group_id))"
         " OR (app_tier() = 'company' AND company_id = app_company_id() AND group_id = app_group_id())"
     )
-    policy("support_grants", f"app_tier() = 'platform' OR {in_scope}", in_scope)
+    policy("support_grants", f"app_tier() = 'platform' OR {in_scope}", f"app_is_admin() AND ({in_scope})")
 
     run("""
 CREATE TABLE audit_log (
@@ -206,10 +227,12 @@ GRANT SELECT, INSERT ON audit_log TO app_user, app_worker
 --;
 CREATE POLICY p_read ON audit_log FOR SELECT TO app_user, app_worker USING (
   CASE app_tier()
-    WHEN 'platform' THEN company_id IS NULL OR fn_can_read_company(company_id)
+    WHEN 'platform' THEN company_id IS NULL
+      OR company_id = ANY ((SELECT fn_readable_companies())::uuid[])
     WHEN 'group' THEN group_id = app_group_id()
       AND (actor_tier IS DISTINCT FROM 'platform' OR support_session)
-    WHEN 'company' THEN company_id = app_company_id()
+    WHEN 'company' THEN company_id = app_company_id() AND app_is_admin()
+      AND current_setting('app.plant_ids', true) = '*'
       AND (actor_tier IS NULL OR actor_tier = 'company' OR support_session)
     ELSE false END)
 --;
@@ -223,7 +246,9 @@ CREATE POLICY p_insert ON audit_log FOR INSERT TO app_user, app_worker WITH CHEC
 --;
 CREATE TABLE data_keys (
   scope_id uuid PRIMARY KEY, scope text NOT NULL CHECK (scope IN ('platform','group','company')),
-  wrapped_key bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())
+  wrapped_key bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  -- The platform tier has one key. Its id is PLATFORM_SCOPE_ID in app/core/keys.py.
+  CHECK ((scope = 'platform') = (scope_id = '00000000-0000-0000-0000-000000000001')))
 --;
 ALTER TABLE data_keys ENABLE ROW LEVEL SECURITY
 --;
@@ -231,24 +256,34 @@ ALTER TABLE data_keys FORCE ROW LEVEL SECURITY
 --;
 GRANT SELECT, INSERT ON data_keys TO app_user, app_worker
 --;
-CREATE FUNCTION fn_key_allowed(p_scope text, p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+CREATE FUNCTION fn_key_readable(p_scope text, p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT CASE p_scope WHEN 'company' THEN fn_can_read_company(p_id)
-    WHEN 'group' THEN app_tier() = 'platform' OR p_id = app_group_id()
+    WHEN 'group' THEN app_tier() = 'platform' OR (app_tier() = 'group' AND p_id = app_group_id())
     ELSE app_tier() = 'platform' END $$
 --;
-CREATE POLICY p_read ON data_keys FOR SELECT TO app_user, app_worker USING (fn_key_allowed(scope, scope_id))
+CREATE FUNCTION fn_key_creatable(p_scope text, p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE p_scope WHEN 'company' THEN fn_can_write_company(p_id)
+    WHEN 'group' THEN fn_key_readable('group', p_id)
+      AND EXISTS (SELECT 1 FROM groups g WHERE g.id = p_id AND g.deleted_at IS NULL)
+    ELSE app_tier() = 'platform' END $$
+--;
+CREATE POLICY p_read ON data_keys FOR SELECT TO app_user, app_worker USING (fn_key_readable(scope, scope_id))
 --;
 CREATE POLICY p_insert ON data_keys FOR INSERT TO app_user, app_worker
-  WITH CHECK (fn_key_allowed(scope, scope_id))
+  WITH CHECK (fn_key_creatable(scope, scope_id))
 """)
+    helper_rights("fn_key_readable(text, uuid)", "fn_key_creatable(text, uuid)")
 
 
 def downgrade() -> None:
     drop("data_keys", "audit_log", "support_grants", "companies", "groups")
     for f in (
-        "fn_key_allowed(text, uuid)",
+        "fn_key_creatable(text, uuid)",
+        "fn_key_readable(text, uuid)",
         "fn_audit_append_only()",
         "fn_audit_stamp()",
+        "fn_writable_companies()",
+        "fn_readable_companies()",
         "fn_plant_allowed(uuid)",
         "fn_can_write_company(uuid)",
         "fn_can_read_company(uuid)",
@@ -257,6 +292,7 @@ def downgrade() -> None:
         "fn_grant_guard()",
         "fn_company_guard()",
         "fn_alias_immutable()",
+        "app_is_admin()",
         "app_company_id()",
         "app_group_id()",
         "app_user_id()",
@@ -264,3 +300,4 @@ def downgrade() -> None:
         "fn_touch()",
     ):
         run(f"DROP FUNCTION {f}")
+    run("ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO PUBLIC")

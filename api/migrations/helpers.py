@@ -49,7 +49,7 @@ POLICY_WRITE = f"{CAN_WRITE} AND {UNRESTRICTED}"
 def via_policy() -> tuple[str, str]:
     """Read and write expressions for the children of a policy."""
     return (
-        f"{CAN_READ} AND ({UNRESTRICTED} OR EXISTS (SELECT 1 FROM policies p WHERE p.id = policy_id))",  # noqa: S608
+        f"{CAN_READ} AND ({UNRESTRICTED} OR EXISTS (SELECT 1 FROM policies p WHERE p.id = policy_id))",  # noqa: S608  # nosec B608
         POLICY_WRITE,
     )
 
@@ -92,9 +92,41 @@ def actors(name: str, *columns: str) -> None:
     )
 
 
+def same_plant_document(name: str) -> None:
+    """document_id must be a company-wide file or one of the row's own plant, and visible to the writer.
+
+    Runs after trg_plant and trg_ref, which fill plant_id (triggers fire in name order).
+    """
+    op.execute(
+        f"CREATE TRIGGER trg_same_plant BEFORE INSERT OR UPDATE OF document_id, plant_id ON {name}"
+        " FOR EACH ROW WHEN (NEW.document_id IS NOT NULL) EXECUTE FUNCTION fn_document_plant()"
+    )
+
+
 def append_only(name: str) -> None:
     op.execute(f"REVOKE UPDATE ON {name} FROM app_user, app_worker")
     op.execute(f"DROP POLICY p_update ON {name}")
+
+
+def helper_rights(*functions: str) -> None:
+    """Context helpers that policies and triggers call as the querying role."""
+    for f in functions:
+        op.execute(f"GRANT EXECUTE ON FUNCTION {f} TO app_user, app_worker, app_definer")
+
+
+def hide_columns(table: str, *columns: str) -> None:
+    """Application roles may write these columns but never read them. Definer functions check them.
+
+    A column added later to such a table needs its own GRANT SELECT.
+    """
+    hidden = ", ".join(f"'{c}'" for c in columns)
+    op.execute(f"""
+DO $$ DECLARE names text; BEGIN
+  SELECT string_agg(quote_ident(attname), ', ') INTO names FROM pg_attribute
+  WHERE attrelid = '{table}'::regclass AND attnum > 0 AND NOT attisdropped AND attname NOT IN ({hidden});
+  EXECUTE 'REVOKE SELECT ON {table} FROM app_user, app_worker';
+  EXECUTE format('GRANT SELECT (%s) ON {table} TO app_user, app_worker', names);
+END $$""")  # noqa: S608  # nosec B608
 
 
 def definer(*functions: str, execute_to: str = "app_user, app_worker") -> None:
@@ -196,6 +228,11 @@ def platform_table(
     policy(name, read, "app_tier() = 'platform'")
     if fixed:
         op.execute(f"REVOKE INSERT, UPDATE ON {name} FROM app_user, app_worker")
+
+
+def drop_functions(*functions: str) -> None:
+    for f in functions:
+        op.execute(f"DROP FUNCTION {f}")
 
 
 def drop(*names: str) -> None:

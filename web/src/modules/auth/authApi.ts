@@ -1,6 +1,6 @@
 import { apiRequest } from '@/lib/api/client';
 import { endpoints } from '@/lib/api/endpoints';
-import type { Tier } from '@/lib/api/models';
+import type { SignInResult, Tier } from '@/lib/api/models';
 
 export interface SignInInput {
   tier: Tier;
@@ -9,11 +9,6 @@ export interface SignInInput {
   email: string;
   password: string;
 }
-
-export type SignInResult =
-  | { next: 'totp'; challenge_token: string }
-  | { next: 'mfa_setup'; challenge_token: string }
-  | { next: 'password_change'; challenge_token: string };
 
 export const authApi = {
   signIn: (body: SignInInput) =>

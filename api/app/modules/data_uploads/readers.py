@@ -6,7 +6,9 @@ Limits guard against oversized files, zip bombs and wide or very long sheets."""
 import codecs
 import csv
 import io
+import re
 import zipfile
+import zlib
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -29,7 +31,7 @@ STAMP_SHEET: Final = "_template"
 DATA_SHEET: Final = "Data"
 _ZIP_MAGIC = b"PK\x03\x04"
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-_MAX_BLANK_RUN_FACTOR = 2
+_ROW_SLACK: Final = 1000  # header plus blank lines tolerated on top of max_rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,8 +40,18 @@ class Limits:
     max_rows: int = 100_000
     max_columns: int = 60
     max_cell_chars: int = 2_000
-    max_uncompressed_bytes: int = 200 * 1024 * 1024
+    max_uncompressed_bytes: int = 96 * 1024 * 1024  # all parts together
     max_zip_entries: int = 200
+    # Per part of the workbook. An honest 60 KB file can still declare a 40 MB styles.xml that costs GBs
+    # to parse, so every kind of part has its own, much lower, cap.
+    max_sheet_bytes: int = 64 * 1024 * 1024
+    max_shared_strings_bytes: int = 16 * 1024 * 1024
+    max_styles_bytes: int = 2 * 1024 * 1024
+    max_other_part_bytes: int = 2 * 1024 * 1024
+    # The xlsx parser runs in a child process under these hard limits (see sandbox.py).
+    child_memory_bytes: int = 1024 * 1024 * 1024
+    child_cpu_seconds: int = 30
+    child_wall_seconds: float = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,10 +91,26 @@ def read_table(content: bytes, filename: str, limits: Limits = Limits()) -> RawT
     if ext == "xlsx":
         if not is_zip:
             raise UnsupportedFileTypeError("The file content is not an Excel .xlsx workbook.")
-        return _read_xlsx(content, limits)
+        from app.modules.data_uploads.sandbox import run_in_child
+
+        return run_in_child(content, limits)
     if is_zip or b"\x00" in content[:8192] or content.startswith(b"%PDF"):
         raise UnsupportedFileTypeError("The file content is not CSV text.")
     return _read_csv(content, limits)
+
+
+def _part_cap(name: str, limits: Limits) -> int:
+    lower = name.lower()
+    if lower.startswith("xl/worksheets/") and lower.endswith(".xml"):
+        return limits.max_sheet_bytes
+    if lower == "xl/sharedstrings.xml":
+        return limits.max_shared_strings_bytes
+    if lower == "xl/styles.xml":
+        return limits.max_styles_bytes
+    return limits.max_other_part_bytes
+
+
+_DAMAGED = (zipfile.BadZipFile, KeyError, RuntimeError, NotImplementedError, zlib.error, EOFError, OSError)
 
 
 def _check_zip(content: bytes, limits: Limits) -> None:
@@ -91,11 +119,13 @@ def _check_zip(content: bytes, limits: Limits) -> None:
             infos = z.infolist()
             if len(infos) > limits.max_zip_entries:
                 raise LimitExceededError("zip_entries", "The workbook contains too many internal parts.")
-            total = 0
+            if sum(i.file_size for i in infos) > limits.max_uncompressed_bytes:
+                raise LimitExceededError("decompressed_size", "The workbook expands to too much data.")
             for info in infos:
-                total += info.file_size
-                if total > limits.max_uncompressed_bytes:
-                    raise LimitExceededError("decompressed_size", "The workbook expands to too much data.")
+                if info.file_size > _part_cap(info.filename, limits):
+                    raise LimitExceededError("part_size", "A part of the workbook is larger than allowed.")
+                if info.flag_bits & 0x1:
+                    raise CorruptFileError("The workbook is password-protected or encrypted.")
             names = {i.filename.lower() for i in infos}
             if "xl/workbook.xml" not in names or "[content_types].xml" not in names:
                 raise UnsupportedFileTypeError("The file content is not an Excel .xlsx workbook.")
@@ -104,8 +134,45 @@ def _check_zip(content: bytes, limits: Limits) -> None:
             ct = z.read("[Content_Types].xml").lower()
             if b"macroenabled" in ct or b"vbaproject" in ct:
                 raise MacroFileError("The workbook is macro-enabled and is refused.")
-    except zipfile.BadZipFile:
+    except _DAMAGED:
         raise CorruptFileError("The workbook could not be opened; it may be damaged.") from None
+
+
+_CELL_TAG = re.compile(rb'<c\s[^>]*?\br="([A-Z]{1,3})[0-9]+"[^>]*>')
+_CHUNK = 1 << 20
+
+
+def _column_index(letters: bytes) -> int:
+    n = 0
+    for ch in letters:
+        n = n * 26 + ch - 64
+    return n
+
+
+def _check_wide_cells(content: bytes, part: str, limits: Limits) -> None:
+    """Refuse a sheet that holds a non-empty cell beyond max_columns.
+
+    openpyxl in read-only mode silently drops cells past the column bound we give it (needed so that a
+    stray empty cell at XFD does not pad every row to 16,384 columns). This streaming scan makes sure that
+    nothing with content is dropped: a cell tag that is not self-closing counts as content."""
+    with zipfile.ZipFile(io.BytesIO(content)) as z:
+        names = [i.filename for i in z.infolist()]
+        parts = [part] if part in names else [n for n in names if n.startswith("xl/worksheets/")]
+        for name in parts:
+            _scan_part(z, name, limits)
+
+
+def _scan_part(z: zipfile.ZipFile, name: str, limits: Limits) -> None:
+    carry = b""
+    with z.open(name) as fh:
+        while chunk := fh.read(_CHUNK):
+            data = carry + chunk
+            last_open = data.rfind(b"<c")
+            cut = len(data) if last_open < 0 or data.find(b">", last_open) >= 0 else last_open
+            for m in _CELL_TAG.finditer(data, 0, cut):
+                if _column_index(m.group(1)) > limits.max_columns and not m.group(0).endswith(b"/>"):
+                    raise LimitExceededError("columns", "The sheet has too many columns.")
+            carry = data[cut:]
 
 
 def _cell(value: object) -> RawCell:
@@ -121,7 +188,8 @@ def _trim(row: tuple[object, ...]) -> tuple[RawCell, ...]:
     return tuple(_cell(c) for c in row[:end])
 
 
-def _read_xlsx(content: bytes, limits: Limits) -> RawTable:
+def read_xlsx_in_process(content: bytes, limits: Limits) -> RawTable:
+    """Parse an .xlsx here. Only the sandbox child calls this; everything else goes through read_table."""
     _check_zip(content, limits)
     try:
         wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
@@ -130,11 +198,14 @@ def _read_xlsx(content: bytes, limits: Limits) -> RawTable:
     try:
         stamp = _read_stamp(wb)
         ws = wb[DATA_SHEET] if DATA_SHEET in wb.sheetnames else wb.worksheets[0]
+        _check_wide_cells(content, str(getattr(ws, "_worksheet_path", "")).lstrip("/"), limits)
         headers: tuple[str, ...] | None = None
         rows: list[RawRow] = []
         physical = 0
-        for physical, raw in enumerate(ws.iter_rows(values_only=True), start=1):
-            if physical > limits.max_rows * _MAX_BLANK_RUN_FACTOR:
+        for physical, raw in enumerate(
+            ws.iter_rows(max_col=limits.max_columns + 1, values_only=True), start=1
+        ):
+            if physical > limits.max_rows + _ROW_SLACK:
                 raise LimitExceededError("rows", "The sheet has too many rows.")
             cells = _trim(tuple(raw))
             if not cells:
@@ -150,7 +221,7 @@ def _read_xlsx(content: bytes, limits: Limits) -> RawTable:
             if len(rows) >= limits.max_rows:
                 raise LimitExceededError("rows", "The sheet has too many rows.")
             rows.append(RawRow(physical, cells))
-    except (LimitExceededError, CorruptFileError):
+    except (LimitExceededError, CorruptFileError, UnsafeEnvironmentError):
         raise
     except Exception:
         raise CorruptFileError("The workbook could not be read; it may be damaged.") from None

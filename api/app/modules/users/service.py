@@ -192,6 +192,8 @@ async def list_users(
     ).all()  # fmt: skip
     page = make_page(rows, limit, lambda r: (r.created_at, r.id))
     roles, plants = await _attach(rc, list(page.items))
+    if not page.items:  # nothing to decrypt; a read-only session may not create a missing key
+        return UserPage(items=[], next_cursor=None)
     c = await cipher(rc, scope)
     return UserPage(items=[_view(r, c, roles, plants) for r in page.items], next_cursor=page.next_cursor)
 
@@ -200,7 +202,7 @@ async def _row(rc: RequestContext, scope: Scope, user_id: UUID, *, deleted: bool
     row = (
         await rc.session.execute(
             text(
-                f"SELECT {_COLUMNS}, u.totp_secret_enc, u.totp_last_step FROM users u"  # noqa: S608  # nosec B608
+                f"SELECT {_COLUMNS} FROM users u"  # noqa: S608  # nosec B608
                 f" WHERE u.id = :i AND {scope.where} AND (u.deleted_at IS NOT NULL) = :del"
             ),
             {**scope.args, "i": user_id, "del": deleted},
@@ -441,7 +443,8 @@ async def _fresh_totp(rc: RequestContext, code: str | None) -> None:
     me = (
         await rc.session.execute(
             text(
-                "SELECT totp_secret_enc, totp_last_step, tier, group_id, company_id FROM users WHERE id = :u"
+                "SELECT s.totp_secret_enc, u.totp_last_step, u.tier, u.group_id, u.company_id"
+                " FROM users u, fn_auth_own_secrets() s WHERE u.id = :u"
             ),
             {"u": rc.principal.user_id},
         )

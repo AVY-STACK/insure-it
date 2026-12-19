@@ -16,6 +16,7 @@ import { forgetFragmentToken } from '@/modules/auth/fragmentToken';
 export interface Call {
   method: string;
   path: string;
+  query: URLSearchParams;
   headers: Headers;
   body: unknown;
 }
@@ -41,6 +42,7 @@ export function mockApi(handlers: Record<string, Handler>) {
     const call: Call = {
       method: init?.method ?? 'GET',
       path: url.pathname.replace(/^\/api\/v1/, ''),
+      query: url.searchParams,
       headers: new Headers(init?.headers),
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
     };
@@ -104,3 +106,40 @@ export function nth<T>(items: T[], index: number): T {
   if (item === undefined) throw new Error(`No item at ${String(index)}`);
   return item;
 }
+
+/** A signed-in session: refresh, /me and an empty notification list, plus whatever else the test needs. */
+export function session(user: CurrentUser, extra: Record<string, Handler> = {}) {
+  return mockApi({
+    'POST /auth/refresh': () => ({ access_token: 'acc' }),
+    'GET /me': () => user,
+    'GET /notifications': () => ({ items: [], unread_count: 0, next_cursor: null }),
+    ...extra,
+  });
+}
+
+export const adminUser: CurrentUser = { ...companyUser, is_admin: true, permissions: [] };
+export const groupAdminUser: CurrentUser = {
+  ...companyUser,
+  tier: 'group',
+  is_admin: true,
+  company: null,
+  permissions: [],
+};
+export const platformAdminUser: CurrentUser = {
+  ...companyUser,
+  tier: 'platform',
+  is_admin: true,
+  group: null,
+  company: null,
+  permissions: [],
+};
+
+export const NOTICE = {
+  id: 'n1',
+  purpose: 'run_insurance_claims',
+  version: 3,
+  text: 'We use your details to run claims.',
+  published: true,
+  effective_from: '2020-01-01',
+};
+export const page = <T,>(items: T[], next: string | null = null) => ({ items, next_cursor: next });

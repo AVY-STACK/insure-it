@@ -8,10 +8,27 @@ Two lookups run before a tenant context exists:
   fn_claim_by_email_token(p_token text)                      app_worker only
       -> (claim_id uuid, group_id uuid, company_id uuid, plant_id uuid)
 
+token_hash and otp_hash cannot be selected by any application role. The code is checked by
+
+  fn_link_use_code(p_token_hash bytea, p_otp_hash bytea) -> boolean      app_user and app_worker
+      Counts the try first, so parallel guesses cannot pass the limit of five wrong tries per link.
+      A right code works once.
+
 Addresses and subjects can name people, so they are encrypted. Bodies are in S3.
 """
 
-from migrations.helpers import actors, append_only, definer, definer_reads, drop, guard, run, tenant_table
+from migrations.helpers import (
+    actors,
+    append_only,
+    definer,
+    definer_reads,
+    drop,
+    guard,
+    hide_columns,
+    run,
+    same_plant_document,
+    tenant_table,
+)
 
 revision = "0008"
 down_revision = "0007"
@@ -31,6 +48,21 @@ RETURNS TABLE (claim_id uuid, group_id uuid, company_id uuid, plant_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT c.id, c.group_id, c.company_id, c.plant_id FROM public.claims c
   WHERE c.email_token = p_token AND c.deleted_at IS NULL $$
+--;
+CREATE FUNCTION fn_link_use_code(p_token_hash bytea, p_otp_hash bytea) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE link public.secure_links;
+BEGIN
+  SELECT * INTO link FROM public.secure_links WHERE token_hash = p_token_hash AND deleted_at IS NULL
+    AND revoked_at IS NULL AND expires_at > clock_timestamp() AND otp_attempts < 5 FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF link.otp_hash = p_otp_hash AND link.otp_expires_at > clock_timestamp() THEN
+    UPDATE public.secure_links SET otp_hash = NULL, otp_expires_at = NULL WHERE id = link.id;
+    RETURN true;
+  END IF;
+  UPDATE public.secure_links SET otp_attempts = otp_attempts + 1 WHERE id = link.id;
+  RETURN false;
+END $$
 """
 
 
@@ -99,6 +131,7 @@ CREATE UNIQUE INDEX uq_email_messages_message_id ON email_messages (company_id, 
         "(OLD.claim_id, OLD.token_hash, OLD.purpose, OLD.recipient_email_enc) IS DISTINCT FROM"
         " (NEW.claim_id, NEW.token_hash, NEW.purpose, NEW.recipient_email_enc)"
         " OR NEW.expires_at > OLD.expires_at OR NEW.otp_attempts < OLD.otp_attempts"
+        " OR NEW.otp_sends < OLD.otp_sends"
         " OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS NULL)",
         "a secure link cannot be redirected, extended or reset",
     )
@@ -130,19 +163,24 @@ CREATE UNIQUE INDEX uq_secure_link_documents ON secure_link_documents (secure_li
   WHERE deleted_at IS NULL
 """)
     definer_reads("claims", "id, group_id, company_id, plant_id, email_token, deleted_at")
-    definer_reads(
-        "secure_links",
-        "id, token_hash, purpose, claim_id, group_id, company_id, plant_id, expires_at, revoked_at,"
-        " otp_attempts, deleted_at",
-    )
+    hide_columns("secure_links", "token_hash", "otp_hash")
+    run("""
+GRANT SELECT, UPDATE (otp_hash, otp_expires_at, otp_attempts) ON secure_links TO app_definer
+--;
+CREATE POLICY p_definer ON secure_links TO app_definer USING (true) WITH CHECK (true)
+""")
+    for table in ("email_attachments", "secure_link_documents", "link_access_log"):
+        same_plant_document(table)
     run(LOOKUPS)
-    definer("fn_link_lookup(bytea)")
+    definer("fn_link_lookup(bytea)", "fn_link_use_code(bytea, bytea)")
     definer("fn_claim_by_email_token(text)", execute_to="app_worker")
 
 
 def downgrade() -> None:
     run("""
 DROP FUNCTION fn_claim_by_email_token(text)
+--;
+DROP FUNCTION fn_link_use_code(bytea, bytea)
 --;
 DROP FUNCTION fn_link_lookup(bytea)
 --;

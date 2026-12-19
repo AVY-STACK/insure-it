@@ -172,9 +172,20 @@ describe('app shell', () => {
   });
 
   it('gives every other tier its own landing screen', async () => {
-    session(platformUser);
+    session(platformUser, {
+      'GET /platform/overview': () => ({
+        groups_active: 1,
+        groups_inactive: 0,
+        companies: 2,
+        subscriptions_requested: 0,
+        active_support_grants: 0,
+        retention_rules_unset: 0,
+        notice_published: true,
+        subscriptions_ending_30_days: [],
+      }),
+    });
     renderApp('/platform');
-    expect(await screen.findByTestId('screen-A1')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Platform overview' })).toBeInTheDocument();
     expect(screen.getByTestId('scope-label')).toHaveTextContent('Platform');
   });
 

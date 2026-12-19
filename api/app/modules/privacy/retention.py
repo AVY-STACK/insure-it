@@ -16,7 +16,6 @@ from sqlalchemy import text
 
 from app.core.audit import write_audit
 from app.core.context import TenantContext
-from app.core.crypto import FieldCipher
 from app.core.db import tenant_session
 from app.core.keys import cipher_for
 
@@ -33,13 +32,6 @@ class RetentionReport:
     unsupported: list[str] = field(default_factory=list)
 
 
-def _already(cipher: FieldCipher, blob: bytes) -> bool:
-    try:
-        return cipher.decrypt("name", blob).startswith(FORMER)
-    except Exception:  # unreadable data is overwritten, not kept
-        return False
-
-
 async def _companies() -> list[tuple[UUID, UUID]]:
     async with tenant_session(TenantContext(user_id=None, tier="platform"), worker=True) as s:
         rows = (await s.execute(text("SELECT id, group_id FROM companies WHERE deleted_at IS NULL"))).all()
@@ -52,8 +44,9 @@ async def _anonymise_company(group_id: UUID, company_id: UUID, cutoff: date) -> 
         rows = (
             await s.execute(
                 text(
-                    "SELECT cc.id, cc.name_enc FROM claim_contacts cc JOIN claims c ON c.id = cc.claim_id"
-                    " WHERE c.stage = 'closed' AND c.deleted_at IS NULL AND cc.deleted_at IS NULL AND ("
+                    "SELECT cc.id FROM claim_contacts cc JOIN claims c ON c.id = cc.claim_id"
+                    " WHERE c.stage = 'closed' AND c.deleted_at IS NULL AND cc.deleted_at IS NULL"
+                    " AND cc.anonymised_at IS NULL AND ("
                     "   SELECT max(h.changed_at) FROM claim_status_history h"
                     "   WHERE h.claim_id = c.id AND h.to_stage = 'closed') < CAST(:cut AS date) + 1"
                 ),
@@ -63,24 +56,19 @@ async def _anonymise_company(group_id: UUID, company_id: UUID, cutoff: date) -> 
         if not rows:
             return 0
         cipher = await cipher_for(s, "company", company_id)
-        done = 0
         for r in rows:
-            if _already(cipher, bytes(r.name_enc)):
-                continue  # anonymised on an earlier run
             await s.execute(
                 text(
-                    "UPDATE claim_contacts SET name_enc = :n, email_enc = NULL, phone_enc = NULL WHERE "
-                    "id = :i"
+                    "UPDATE claim_contacts SET name_enc = :n, email_enc = NULL, phone_enc = NULL,"
+                    " anonymised_at = now() WHERE id = :i"
                 ),
                 {"n": cipher.encrypt("name", FORMER + r.id.hex[:8]), "i": r.id},
             )
-            done += 1
-        if done:
-            await write_audit(
-                s, ctx, action="retention.anonymise", entity_type="claim_contacts",
-                after={"rows": done, "rule": "claims", "cutoff": cutoff.isoformat()}, company_id=company_id,
-            )  # fmt: skip
-        return done
+        await write_audit(
+            s, ctx, action="retention.anonymise", entity_type="claim_contacts",
+            after={"rows": len(rows), "rule": "claims", "cutoff": cutoff.isoformat()}, company_id=company_id,
+        )  # fmt: skip
+        return len(rows)
 
 
 async def run_retention(today: date | None = None) -> RetentionReport:

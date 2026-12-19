@@ -6,10 +6,11 @@ read back on flush. There are no relationships, so flush a parent before adding 
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import Date, DateTime, FetchedValue, ForeignKey, LargeBinary, Numeric, Text, Uuid
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, MappedColumn, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -22,6 +23,11 @@ class Base(DeclarativeBase):
         UUID: Uuid(),
     }
     __mapper_args__ = {"eager_defaults": True}
+
+
+def secret() -> MappedColumn[Any]:
+    """A hash or secret the application may write but the database will not let it read."""
+    return mapped_column(deferred=True, deferred_raiseload=True)
 
 
 class Record(Base):

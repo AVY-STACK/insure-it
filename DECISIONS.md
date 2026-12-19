@@ -26,3 +26,7 @@
 | D-022 | Password reset links last 30 minutes. | Threat model A-11; the spec is silent and the shorter life is safer |
 | D-023 | Production mail goes through the SES API with the task role, not SMTP credentials. | No long-lived secret to store or rotate |
 | D-024 | Scheduled work arrives as job messages to one worker entry point, `app.jobs.worker`. | One path to secure and test (threat model W-1, W-3) |
+| D-025 | Admins are never plant-limited, even if all their roles are plant-scoped. Refines D-012. | Otherwise such an admin would lose the audit log |
+| D-026 | `allowed_email_domains` and `email_connections` writes also require admin rights in the database. | Same risk as the tables in D-020 |
+| D-027 | An uploaded ERP file is a company-owned document; the sync run points to it. Data is "Stale" from 35 days after its as-on date. | The file exists before the run; the as-on date is what the coverage check relies on |
+| D-028 | Sign-in delays apply per account and address together, with loose account-wide and address-wide limits. | One attacker could otherwise lock out a user or a whole office (review finding 9) |

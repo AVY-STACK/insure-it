@@ -48,6 +48,8 @@ CREATE INDEX ix_policies_period ON policies (company_id, period_to) WHERE delete
         plant="required",
         refs={"policy_id": "policies"},
         plant_refs={"storage_location_id": "storage_locations"},
+        # A coverage line opens its policy to plant-restricted users, so they must never write one.
+        policies=(f"{CAN_READ} AND fn_plant_allowed(plant_id)", POLICY_WRITE),
     )
     run(f"""
 DROP POLICY p_read ON policies
@@ -55,7 +57,7 @@ DROP POLICY p_read ON policies
 CREATE POLICY p_read ON policies FOR SELECT TO app_user, app_worker USING ({CAN_READ} AND (
   {UNRESTRICTED} OR EXISTS (SELECT 1 FROM policy_coverage pc
     WHERE pc.policy_id = policies.id AND pc.deleted_at IS NULL)))
-""")  # noqa: S608
+""")  # noqa: S608  # nosec B608
     tenant_table(
         "premium_instalments",
         """policy_id uuid NOT NULL, instalment_no integer NOT NULL CHECK (instalment_no > 0),

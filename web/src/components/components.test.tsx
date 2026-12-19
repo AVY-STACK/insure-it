@@ -102,8 +102,20 @@ describe('Dialog', () => {
     expect(screen.getByRole('dialog', { name: 'Pause Company A?' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
-      expect(onClose).toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
+    // Closing it from code is not the person closing it, so onClose is not called for that.
+    expect(onClose).not.toHaveBeenCalled();
+  });
+  it('tells the parent when the person closes it, as Escape does', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open title="Add user" onClose={onClose}>
+        form
+      </Dialog>,
+    );
+    screen.getByRole('dialog').dispatchEvent(new Event('close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
   it('does not close on a backdrop click when it holds typed input', async () => {
     const onClose = vi.fn();

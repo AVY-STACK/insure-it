@@ -14,16 +14,34 @@ through RLS at that point. They are owned by app_definer and executable by app_u
       -> (invite_id uuid, purpose text, user_id uuid, tier text, group_id uuid, company_id uuid,
           expires_at timestamptz, used_at timestamptz)
       purpose is 'invite' or 'password_reset'. Withdrawn (soft deleted) links are not returned.
+  fn_auth_user(p_user_id uuid) -> (tier text, group_id uuid, company_id uuid, status text, is_admin boolean)
+      The context of a person who has passed step one or holds an access token.
   fn_auth_session_state(p_user_id uuid) -> text
       'ok', 'user_inactive', 'group_inactive', 'company_paused' or 'subscription_inactive'.
   fn_auth_record_failed_signin(p_tier text, p_alias text, p_email_hmac bytea, p_ip inet) -> void
   fn_auth_failed_signins(p_tier text, p_alias text, p_email_hmac bytea, p_ip inet, p_since timestamptz)
       -> (by_account bigint, by_ip bigint, last_at timestamptz)      for rate limiting and back-off
 
+fn_auth_lookup and fn_auth_user answer only while no tier is set; fn_auth_session_state then answers for
+the signed-in user only.
+
+Password hashes, TOTP secrets, token hashes and recovery code hashes cannot be selected by any application
+role. Two functions serve the signed-in user's own:
+
+  fn_auth_own_secrets() -> (password_hash text, totp_secret_enc bytea)
+  fn_auth_use_recovery_code(p_code_hash bytea) -> boolean          marks the code used; true once
+
 After a lookup the API applies the returned tenant context and does everything else under RLS.
+
+app.is_admin in the context is required to write users, invites, roles, role_permissions, user_roles,
+user_plants and support_grants. Without it a person can only reach their own users row, where fn_user_guard
+allows signing in, MFA, the password, the profile before first sign-in, and anonymisation; and can only
+request their own password reset and use their own links.
 
 Admin status is users.is_admin. Platform and group users are always admins. A trigger keeps at least
 one active admin in every scope; it serialises on an advisory lock, so two admins cannot remove each other.
+Consent withdrawal (status 'anonymised') may remove the last admin of a company or group, not of the platform
+(DECISIONS D-011).
 """
 
 from migrations.helpers import (
@@ -35,6 +53,7 @@ from migrations.helpers import (
     definer_reads,
     drop,
     guard,
+    hide_columns,
     platform_table,
     policy,
     run,
@@ -94,21 +113,6 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$
---;
-CREATE FUNCTION fn_readable_companies() RETURNS uuid[]
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT coalesce(array_agg(c.id), '{}') FROM public.companies c
-  WHERE CASE public.app_tier() WHEN 'company' THEN c.id = public.app_company_id()
-      WHEN 'group' THEN c.group_id = public.app_group_id()
-      WHEN 'platform' THEN c.group_id IN (SELECT g.group_id FROM public.support_grants g
-        WHERE g.ends_at > clock_timestamp() AND g.revoked_at IS NULL)
-      ELSE false END
-    AND public.fn_can_read_company(c.id) $$
---;
-CREATE FUNCTION fn_writable_companies() RETURNS uuid[]
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT coalesce(array_agg(id), '{}') FROM unnest(public.fn_readable_companies()) AS id
-  WHERE public.fn_can_write_company(id) $$
 """
 
 
@@ -119,7 +123,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
   SELECT u.id, u.group_id, u.company_id, u.status, u.password_hash FROM public.users u
   LEFT JOIN public.groups g ON g.id = u.group_id
   LEFT JOIN public.companies c ON c.id = u.company_id
-  WHERE u.tier = p_tier AND u.email_hmac = p_email_hmac AND u.deleted_at IS NULL
+  WHERE public.app_tier() IS NULL AND u.tier = p_tier AND u.email_hmac = p_email_hmac AND u.deleted_at IS NULL
     AND CASE p_tier WHEN 'company' THEN c.alias = p_alias
       WHEN 'group' THEN g.alias = p_alias ELSE true END $$
 --;
@@ -153,7 +157,28 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
       THEN 'subscription_inactive'
     ELSE 'ok' END
   FROM public.users u LEFT JOIN public.groups g ON g.id = u.group_id
-  LEFT JOIN public.companies c ON c.id = u.company_id WHERE u.id = p_user_id), 'user_inactive') $$
+  LEFT JOIN public.companies c ON c.id = u.company_id
+  WHERE u.id = p_user_id AND (public.app_tier() IS NULL OR p_user_id = public.app_user_id())),
+    'user_inactive') $$
+--;
+CREATE FUNCTION fn_auth_user(p_user_id uuid)
+RETURNS TABLE (tier text, group_id uuid, company_id uuid, status text, is_admin boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT u.tier, u.group_id, u.company_id, u.status, u.is_admin FROM public.users u
+  WHERE public.app_tier() IS NULL AND u.id = p_user_id AND u.deleted_at IS NULL $$
+--;
+CREATE FUNCTION fn_auth_own_secrets() RETURNS TABLE (password_hash text, totp_secret_enc bytea)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT u.password_hash, u.totp_secret_enc FROM public.users u
+  WHERE u.id = public.app_user_id() AND u.deleted_at IS NULL $$
+--;
+CREATE FUNCTION fn_auth_use_recovery_code(p_code_hash bytea) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  UPDATE public.recovery_codes SET used_at = now() WHERE user_id = public.app_user_id()
+    AND code_hash = p_code_hash AND used_at IS NULL AND deleted_at IS NULL;
+  RETURN FOUND;
+END $$
 --;
 CREATE FUNCTION fn_auth_record_failed_signin(p_tier text, p_alias text, p_email_hmac bytea, p_ip inet)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -182,8 +207,9 @@ BEGIN
   IF current_setting('transaction_isolation') <> 'read committed' THEN
     RAISE EXCEPTION 'removing an admin needs read committed isolation';
   END IF;
-  PERFORM pg_advisory_xact_lock(
-    hashtextextended('admin/' || OLD.tier || '/' || coalesce(OLD.company_id, OLD.group_id)::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    'admin/' || OLD.tier || '/' || coalesce(OLD.company_id::text, OLD.group_id::text, ''), 0));
+  IF NEW.status = 'anonymised' AND OLD.tier <> 'platform' THEN RETURN NULL; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.users u WHERE u.tier = OLD.tier AND u.is_admin
       AND u.status = 'active' AND u.deleted_at IS NULL
       AND u.group_id IS NOT DISTINCT FROM OLD.group_id
@@ -199,10 +225,60 @@ AUTH_FUNCTIONS = (
     "fn_auth_refresh_token(bytea)",
     "fn_auth_invite(bytea)",
     "fn_auth_session_state(uuid)",
+    "fn_auth_user(uuid)",
+    "fn_auth_own_secrets()",
+    "fn_auth_use_recovery_code(bytea)",
     "fn_auth_record_failed_signin(text, text, bytea, inet)",
     "fn_auth_failed_signins(text, text, bytea, inet, timestamptz)",
     "fn_keep_one_admin()",
 )
+
+GUARDS = """
+CREATE FUNCTION fn_user_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  self boolean := coalesce(NEW.id = app_user_id(), false);
+  problem text;
+BEGIN
+  IF current_user NOT IN ('app_user', 'app_worker') THEN RETURN NEW; END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF num_nonnulls(NEW.password_hash, NEW.totp_secret_enc, NEW.totp_last_step, NEW.first_signin_at) > 0
+      THEN problem := 'a new user has no credentials'; END IF;
+  ELSE
+    -- Credentials: an admin can clear them, only the person can set them.
+    IF OLD.status = 'anonymised' AND NEW.status <> 'anonymised'
+      THEN problem := 'an anonymised person cannot come back';
+    ELSIF NOT self AND (NEW.password_hash IS NOT NULL AND NEW.password_hash IS DISTINCT FROM OLD.password_hash
+      OR NEW.totp_secret_enc IS NOT NULL AND NEW.totp_secret_enc IS DISTINCT FROM OLD.totp_secret_enc
+      OR NEW.mfa_enabled AND NOT OLD.mfa_enabled
+      OR NEW.password_changed_at IS DISTINCT FROM OLD.password_changed_at
+      OR NEW.first_signin_at IS DISTINCT FROM OLD.first_signin_at
+      OR OLD.status = 'invited' AND NEW.status = 'active'
+      OR NEW.totp_last_step IS DISTINCT FROM OLD.totp_last_step AND NEW.totp_secret_enc IS NOT NULL)
+      THEN problem := 'only the person can set their own credentials';
+    ELSIF NEW.status <> 'anonymised' AND NEW.totp_secret_enc IS NOT NULL AND OLD.mfa_enabled
+      AND (NEW.totp_secret_enc IS DISTINCT FROM OLD.totp_secret_enc OR NOT NEW.mfa_enabled
+        OR coalesce(NEW.totp_last_step, -1) < coalesce(OLD.totp_last_step, -1))
+      THEN problem := 'an enrolled authenticator can only be cleared';
+    ELSIF OLD.first_signin_at IS NOT NULL AND NEW.first_signin_at IS DISTINCT FROM OLD.first_signin_at
+      THEN problem := 'the first sign-in is recorded once';
+    ELSIF NOT app_is_admin() AND (NEW.is_admin <> OLD.is_admin
+      OR NEW.deleted_at IS DISTINCT FROM OLD.deleted_at
+      OR (NEW.status <> OLD.status AND NEW.status <> 'anonymised'
+        AND NOT (OLD.status = 'invited' AND NEW.status = 'active'))
+      OR (OLD.mfa_enabled AND NOT NEW.mfa_enabled AND NEW.status <> 'anonymised')
+      OR (OLD.first_signin_at IS NOT NULL AND NEW.status <> 'anonymised'
+        AND (NEW.name_enc, NEW.email_enc, NEW.email_hmac, NEW.phone_enc)
+          IS DISTINCT FROM (OLD.name_enc, OLD.email_enc, OLD.email_hmac, OLD.phone_enc)))
+      THEN problem := 'an admin must make this change'; END IF;
+  END IF;
+  IF problem IS NOT NULL THEN
+    RAISE EXCEPTION '%', problem USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END $$
+--;
+CREATE TRIGGER trg_guard BEFORE INSERT OR UPDATE ON users FOR EACH ROW EXECUTE FUNCTION fn_user_guard()
+"""
 
 PERMISSIONS = """(code, description) VALUES
   ('policies.view', 'View policies'),
@@ -262,10 +338,19 @@ CREATE INDEX ix_users_group ON users (group_id)
         "(OLD.tier, OLD.group_id, OLD.company_id) IS DISTINCT FROM (NEW.tier, NEW.group_id, NEW.company_id)",
         "a user cannot move to another tier or company",
     )
-    policy("users", user_scope(CAN_READ), user_scope(CAN_WRITE))
+    admin_scope = f"(app_is_admin() AND {user_scope(CAN_WRITE)})"
+    policy("users", user_scope(CAN_READ), f"({admin_scope} OR id = app_user_id())")
+    run(f"""
+DROP POLICY p_insert ON users
+--;
+CREATE POLICY p_insert ON users FOR INSERT TO app_user, app_worker WITH CHECK {admin_scope}
+""")
+    run(GUARDS)
+    hide_columns("users", "password_hash", "totp_secret_enc")
     definer_reads(
         "users",
-        "id, tier, group_id, company_id, is_admin, status, email_hmac, password_hash, deleted_at",
+        "id, tier, group_id, company_id, is_admin, status, email_hmac, password_hash, totp_secret_enc,"
+        " deleted_at",
     )
 
 
@@ -281,7 +366,7 @@ def _personal(name: str, columns: str) -> None:
 
 
 def _tokens() -> None:
-    _personal("recovery_codes", "code_hash text NOT NULL, used_at timestamptz")
+    _personal("recovery_codes", "code_hash bytea NOT NULL, used_at timestamptz")
     _personal(
         "refresh_tokens",
         """family_id uuid NOT NULL, token_hash bytea NOT NULL UNIQUE, expires_at timestamptz NOT NULL,
@@ -301,7 +386,7 @@ DROP POLICY p_insert ON notifications
     # A session may notify the people it can manage, but still reads only its own notifications.
     run(f"""CREATE POLICY p_insert ON notifications FOR INSERT TO app_user, app_worker WITH CHECK (
       user_id = app_user_id() OR EXISTS (
-        SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(CAN_WRITE, "u")}))""")  # noqa: S608
+        SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(CAN_WRITE, "u")}))""")  # noqa: S608  # nosec B608
     _personal(
         "user_preferences",
         """theme text NOT NULL DEFAULT 'system' CHECK (theme IN ('system','light','dark')),
@@ -311,7 +396,8 @@ DROP POLICY p_insert ON notifications
 CREATE TABLE invites ({BASE}, user_id uuid NOT NULL REFERENCES users(id),
   purpose text NOT NULL DEFAULT 'invite' CHECK (purpose IN ('invite','password_reset')),
   token_hash bytea NOT NULL UNIQUE, expires_at timestamptz NOT NULL, used_at timestamptz,
-  CHECK (expires_at <= created_at + interval '72 hours'))
+  CHECK (expires_at <= created_at
+    + CASE purpose WHEN 'invite' THEN interval '72 hours' ELSE interval '30 minutes' END))
 --;
 CREATE INDEX ix_invites_user ON invites (user_id)
 --;
@@ -331,14 +417,35 @@ CREATE INDEX ix_failed_signins_group ON failed_signins (group_id, at DESC)
 """)
     secure("invites", touch=False)
     stamp("invites")
-    guard("invites", "user", "OLD.user_id <> NEW.user_id", "an invite cannot move to another user")
-    policy(
+    guard(
         "invites",
-        *(
-            f"EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(c, 'u')})"  # noqa: S608
-            for c in (CAN_READ, CAN_WRITE)
-        ),
+        "fixed",
+        "(OLD.user_id, OLD.purpose, OLD.token_hash) IS DISTINCT FROM"
+        " (NEW.user_id, NEW.purpose, NEW.token_hash) OR NEW.expires_at > OLD.expires_at"
+        " OR OLD.used_at IS NOT NULL"
+        " OR (OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL)",
+        "a link cannot be changed or used again",
     )
+    read, write = (
+        f"EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND {user_scope(c, 'u')})"  # noqa: S608  # nosec B608
+        for c in (CAN_READ, CAN_WRITE)
+    )
+    policy("invites", read, f"((app_is_admin() AND {write}) OR user_id = app_user_id())")
+    run(f"""
+DROP POLICY p_insert ON invites
+--;
+CREATE POLICY p_insert ON invites FOR INSERT TO app_user, app_worker WITH CHECK (
+  (app_is_admin() AND {write}) OR (user_id = app_user_id() AND purpose = 'password_reset'))
+""")
+    hide_columns("invites", "token_hash")
+    hide_columns("refresh_tokens", "token_hash")
+    hide_columns("recovery_codes", "code_hash")
+    definer_reads("recovery_codes", "id, user_id, code_hash, used_at, deleted_at")
+    run("""
+GRANT UPDATE (used_at) ON recovery_codes TO app_definer
+--;
+CREATE POLICY p_definer_use ON recovery_codes FOR UPDATE TO app_definer USING (true) WITH CHECK (true)
+""")
     definer_reads("invites", "id, purpose, user_id, token_hash, expires_at, used_at, deleted_at")
     definer_reads("refresh_tokens", "id, user_id, family_id, token_hash, expires_at, used_at, revoked_at")
     # Written only by fn_auth_record_failed_signin, so no application session can add or change rows.
@@ -382,6 +489,7 @@ CREATE UNIQUE INDEX uq_storage_locations_code ON storage_locations (plant_id, er
 
 
 def _roles() -> None:
+    admin = (CAN_READ, f"{CAN_WRITE} AND app_is_admin()")
     platform_table(
         "permissions", "code text NOT NULL UNIQUE, description text NOT NULL", seed=PERMISSIONS, fixed=True
     )
@@ -389,16 +497,19 @@ def _roles() -> None:
         "roles",
         "name text NOT NULL, plant_scoped boolean NOT NULL DEFAULT false",
         parent=True,
+        policies=admin,
     )
     tenant_table(
         "role_permissions",
         "role_id uuid NOT NULL, permission_code text NOT NULL REFERENCES permissions (code)",
         refs={"role_id": "roles"},
+        policies=admin,
     )
     tenant_table(
         "user_roles",
         "user_id uuid NOT NULL, role_id uuid NOT NULL",
         refs={"user_id": "users", "role_id": "roles"},
+        policies=admin,
     )
     # A person always reads their own assignments: they are needed to build the plant restriction.
     tenant_table(
@@ -408,7 +519,7 @@ def _roles() -> None:
         refs={"user_id": "users"},
         policies=(
             f"{CAN_READ} AND (fn_plant_allowed(plant_id) OR user_id = app_user_id())",
-            f"{CAN_WRITE} AND fn_plant_allowed(plant_id)",
+            f"{CAN_WRITE} AND app_is_admin() AND fn_plant_allowed(plant_id)",
         ),
     )
     tenant_table(
@@ -460,7 +571,6 @@ CREATE UNIQUE INDEX uq_subscriptions_request ON subscriptions (company_id)
 
 def upgrade() -> None:
     run(FUNCTIONS)
-    definer("fn_readable_companies()", "fn_writable_companies()")
     _users()
     _tokens()
     _plants()
@@ -482,8 +592,7 @@ def downgrade() -> None:
     drop("notifications", "refresh_tokens", "recovery_codes", "users")
     for f in (
         *AUTH_FUNCTIONS,
-        "fn_writable_companies()",
-        "fn_readable_companies()",
+        "fn_user_guard()",
         "fn_plant_from_parent()",
         "fn_actor()",
         "fn_stamp()",

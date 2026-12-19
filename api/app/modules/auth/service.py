@@ -24,7 +24,6 @@ from app.core.errors import Problem
 from app.core.keys import cipher_for, scope_of
 from app.core.mail import MailMessage, MailSender
 from app.core.mfa import (
-    find_recovery_code,
     generate_recovery_codes,
     hash_recovery_code,
     new_totp_secret,
@@ -119,6 +118,19 @@ async def _personal(s: AsyncSession, ctx: TenantContext) -> tuple[str, str]:
     cipher = await cipher_for(s, scope, scope_id)
     email = cipher.decrypt("email", bytes(row.email_enc)) if row.email_enc else ""
     return email, cipher.decrypt("name", bytes(row.name_enc))
+
+
+@dataclass(frozen=True, slots=True)
+class Secrets:
+    password_hash: str | None
+    totp_secret_enc: bytes | None
+
+
+async def own_secrets(s: AsyncSession) -> Secrets:
+    """The signed-in person's own hash and TOTP secret. No role can select these columns directly."""
+    row = (await s.execute(text("SELECT * FROM fn_auth_own_secrets()"))).one()
+    totp = bytes(row.totp_secret_enc) if row.totp_secret_enc is not None else None
+    return Secrets(row.password_hash, totp)
 
 
 def _inet(ip: str | None) -> str | None:
@@ -243,20 +255,20 @@ async def verify_second_factor(body: MfaVerifyRequest, client: ClientInfo, limit
         state = (await s.execute(text("SELECT fn_auth_session_state(:u)"), {"u": user_id})).scalar_one()
         u = (
             await s.execute(
-                text("SELECT totp_secret_enc, mfa_enabled, totp_last_step FROM users WHERE id = :u"),
-                {"u": user_id},
+                text("SELECT mfa_enabled, totp_last_step FROM users WHERE id = :u"), {"u": user_id}
             )
         ).one()
-        if status == "active" and state == "ok" and u.mfa_enabled:
+        totp = (await own_secrets(s)).totp_secret_enc
+        if status == "active" and state == "ok" and u.mfa_enabled and totp is not None:
             good = False
             if body.code is not None:
                 assert ctx.tier is not None  # noqa: S101  # nosec B101
                 scope, scope_id = scope_of(ctx.tier, ctx.group_id, ctx.company_id)
-                secret = (await cipher_for(s, scope, scope_id)).decrypt("totp", bytes(u.totp_secret_enc))
+                secret = (await cipher_for(s, scope, scope_id)).decrypt("totp", totp)
                 step = verify_totp(secret, body.code, last_used_step=u.totp_last_step)
                 good = step is not None and await _claim_step(s, user_id, step)
             else:
-                good = await _use_recovery_code(s, user_id, cast(str, body.recovery_code))
+                good = await _use_recovery_code(s, cast(str, body.recovery_code))
             if good:
                 session = await _open_session(s, ctx)
         if session is None:
@@ -268,25 +280,10 @@ async def verify_second_factor(body: MfaVerifyRequest, client: ClientInfo, limit
     return session
 
 
-async def _use_recovery_code(s: AsyncSession, user_id: UUID, code: str) -> bool:
-    rows = (
-        await s.execute(
-            text(
-                "SELECT id, code_hash FROM recovery_codes"
-                " WHERE user_id = :u AND used_at IS NULL AND deleted_at IS NULL"
-            ),
-            {"u": user_id},
-        )
-    ).all()
-    by_hash = {bytes.fromhex(r.code_hash): r.id for r in rows}
-    match = find_recovery_code(code, by_hash)
-    if match is None:
-        return False
-    claimed = await s.execute(
-        text("UPDATE recovery_codes SET used_at = now() WHERE id = :i AND used_at IS NULL"),
-        {"i": by_hash[match]},
-    )
-    return bool(claimed.rowcount == 1)  # type: ignore[attr-defined]
+async def _use_recovery_code(s: AsyncSession, code: str) -> bool:
+    """Single use: the database marks the person's own unused code in the same statement that finds it."""
+    done = await s.execute(text("SELECT fn_auth_use_recovery_code(:h)"), {"h": hash_recovery_code(code)})
+    return bool(done.scalar_one())
 
 
 async def mfa_setup_start(token: str, client: ClientInfo, limiter: RateLimiter) -> tuple[str, str]:
@@ -319,14 +316,11 @@ async def mfa_setup_confirm(
     assert ctx.tier is not None  # noqa: S101  # nosec B101
     result: tuple[Session, list[str]] | None = None
     async with tenant_session(ctx) as s:
-        u = (
-            await s.execute(
-                text("SELECT totp_secret_enc, mfa_enabled FROM users WHERE id = :u"), {"u": user_id}
-            )
-        ).one()
-        if status == "active" and not u.mfa_enabled and u.totp_secret_enc is not None:
+        u = (await s.execute(text("SELECT mfa_enabled FROM users WHERE id = :u"), {"u": user_id})).one()
+        totp = (await own_secrets(s)).totp_secret_enc
+        if status == "active" and not u.mfa_enabled and totp is not None:
             scope, scope_id = scope_of(ctx.tier, ctx.group_id, ctx.company_id)
-            secret = (await cipher_for(s, scope, scope_id)).decrypt("totp", bytes(u.totp_secret_enc))
+            secret = (await cipher_for(s, scope, scope_id)).decrypt("totp", totp)
             step = verify_totp(secret, code)
             if step is not None:
                 await s.execute(
@@ -344,7 +338,7 @@ async def mfa_setup_confirm(
                 for c in codes:
                     await s.execute(
                         text("INSERT INTO recovery_codes (user_id, code_hash) VALUES (:u, :h)"),
-                        {"u": user_id, "h": hash_recovery_code(c).hex()},
+                        {"u": user_id, "h": hash_recovery_code(c)},
                     )
                 await write_audit(s, ctx, action="auth.mfa_enrolled", entity_type="users", entity_id=user_id)
                 result = (await _open_session(s, ctx), codes)
@@ -468,8 +462,10 @@ async def sign_out(cookie: str | None, client: ClientInfo) -> None:
 async def _issue_link(s: AsyncSession, user_id: UUID, purpose: str, ttl: timedelta) -> str:
     token = new_refresh_token()
     await s.execute(
-        text("INSERT INTO invites (user_id, purpose, token_hash, expires_at) VALUES (:u, :p, :h, :e)"),
-        {"u": user_id, "p": purpose, "h": hash_token(token), "e": now() + ttl},
+        text(
+            "INSERT INTO invites (user_id, purpose, token_hash, expires_at) VALUES (:u, :p, :h, now() + :t)"
+        ),
+        {"u": user_id, "p": purpose, "h": hash_token(token), "t": ttl},
     )
     return token
 
@@ -582,9 +578,7 @@ async def reset_password(token: str, password: str, client: ClientInfo, limiter:
         raise Problem(410, "link_invalid", "This link has expired or was already used.")
     async with tenant_session(ctx) as s:
         email, name = await _personal(s, ctx)
-        current = (
-            await s.execute(text("SELECT password_hash FROM users WHERE id = :u"), {"u": user_id})
-        ).scalar_one()
+        current = (await own_secrets(s)).password_hash
         check_password_rules(password, [email, name])
         if current and verify_password(current, password):
             raise Problem(422, "same_password", "Choose a password you have not used on this account.")

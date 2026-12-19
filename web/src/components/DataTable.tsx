@@ -26,7 +26,8 @@ interface DataTableProps<T> {
   loading?: boolean;
   error?: ApiError | Error | null;
   onRetry?: () => void;
-  searchPlaceholder: string;
+  /** Omit when the list has nothing to search. */
+  searchPlaceholder?: string;
   empty: { title: string; description?: string; action?: ReactNode };
   /** Export to Excel and other list-level actions. */
   actions?: ReactNode;
@@ -34,6 +35,10 @@ interface DataTableProps<T> {
 }
 
 const SEARCH_DELAY_MS = 300;
+
+function CardActions({ children }: { children: ReactNode }) {
+  return children ? <div className="mt-2">{children}</div> : null;
+}
 
 export function DataTable<T>({
   noun,
@@ -81,7 +86,9 @@ export function DataTable<T>({
   }, [state.page]);
 
   const filtered = state.search !== '' || Object.values(state.filters).some(Boolean);
-  const [first, ...rest] = columns;
+  const [first, ...others] = columns;
+  const rest = others.filter((c) => c.id !== 'actions');
+  const rowActions = others.find((c) => c.id === 'actions');
 
   const toggleSort = (id: string) => {
     const current = state.sort;
@@ -105,23 +112,25 @@ export function DataTable<T>({
   return (
     <div className="flex flex-col gap-4" data-testid={testId}>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <label htmlFor={`${testId}-search`} className="sr-only">
-            Search {noun}
-          </label>
-          <input
-            id={`${testId}-search`}
-            type="search"
-            value={searchText}
-            placeholder={searchPlaceholder}
-            onChange={(event) => {
-              setSearchText(event.target.value);
-            }}
-            className={controlClass}
-            data-testid={`${testId}-search`}
-            autoComplete="off"
-          />
-        </div>
+        {searchPlaceholder !== undefined && (
+          <div className="min-w-0 flex-1 basis-64">
+            <label htmlFor={`${testId}-search`} className="sr-only">
+              Search {noun}
+            </label>
+            <input
+              id={`${testId}-search`}
+              type="search"
+              value={searchText}
+              placeholder={searchPlaceholder}
+              onChange={(event) => {
+                setSearchText(event.target.value);
+              }}
+              className={controlClass}
+              data-testid={`${testId}-search`}
+              autoComplete="off"
+            />
+          </div>
+        )}
         {filters.map((f) => (
           <div key={f.id} className="min-w-40">
             <label htmlFor={`${testId}-filter-${f.id}`} className="sr-only">
@@ -258,6 +267,7 @@ export function DataTable<T>({
                     </div>
                   ))}
                 </dl>
+                {rowActions && <CardActions>{rowActions.cell(row)}</CardActions>}
               </li>
             ))}
           </ul>

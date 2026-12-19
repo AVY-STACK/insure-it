@@ -41,8 +41,11 @@ async def as_tier(
     company: UUID | None = None,
     plants: str = "*",
     user: UUID | None = None,
+    *,
+    admin: bool = True,
+    role: str = "app_user",
 ) -> AsyncIterator[asyncpg.Connection]:
-    conn = await asyncpg.connect(dsn("app_user"))
+    conn = await asyncpg.connect(dsn(role))
     tx = conn.transaction()
     await tx.start()
     for k, v in (
@@ -51,6 +54,7 @@ async def as_tier(
         ("company_id", str(company or "")),
         ("user_id", str(user or uuid4())),
         ("plant_ids", plants),
+        ("is_admin", "on" if admin else ""),
     ):
         await conn.execute("SELECT set_config($1,$2,true)", f"app.{k}", v)
     try:

@@ -56,7 +56,6 @@ class TemplateVersion(Record):
     sha256: Mapped[bytes | None]
     scan_status: Mapped[ScanStatus] = mapped_column(Text, server_default=FetchedValue())
     status: Mapped[TemplateVersionStatus] = mapped_column(Text, server_default=FetchedValue())
-    review_note: Mapped[str | None]
     reviewed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     reviewed_at: Mapped[datetime | None]
 

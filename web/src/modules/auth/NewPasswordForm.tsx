@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/Button';
 import { PasswordField } from '@/components/Field';
+import { focusFirstInvalid } from '@/lib/forms';
 import { authApi } from './authApi';
 import { newPasswordSchema } from './schemas';
 import type { NewPasswordValues } from './schemas';
@@ -22,6 +23,7 @@ export function NewPasswordForm({
   const form = useForm<NewPasswordValues>({
     resolver: zodResolver(newPasswordSchema),
     defaultValues: { password: '', confirm: '' },
+    shouldFocusError: false,
   });
   const rules = useQuery({
     queryKey: ['password-rules'],
@@ -36,10 +38,15 @@ export function NewPasswordForm({
       className="flex flex-col gap-4"
       data-testid="new-password-form"
       onSubmit={(e) => {
-        void form.handleSubmit(async (v) => {
-          await onSubmit(v.password);
-          form.reset({ password: '', confirm: '' });
-        })(e);
+        void form.handleSubmit(
+          async (v) => {
+            await onSubmit(v.password);
+            form.reset({ password: '', confirm: '' });
+          },
+          (errors) => {
+            focusFirstInvalid(errors, ['password', 'confirm'], form.setFocus);
+          },
+        )(e);
       }}
     >
       <PasswordField

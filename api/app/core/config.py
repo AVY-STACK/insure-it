@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 MIN_SECRET_BYTES = 32
-_TLS_MODES = frozenset({"require", "verify-ca", "verify-full", "true"})
+_TLS_MODES = frozenset({"require", "verify-ca", "verify-full"})  # the only ones asyncpg accepts
 DEV_SECRET = "dev-only-secret-change-me-0123456789abcdef"  # noqa: S105  # nosec B105
 
 
@@ -34,6 +34,27 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
     smtp_starttls: bool = False
+    mail_backend: Literal["smtp", "ses"] = "smtp"  # production: ses, through the task role (D-023)
+    mail_domain: str = "insure-it.local"
+    ses_configuration_set: str = ""
+    ses_inbound_enabled: bool = False
+    inbound_mail_bucket: str = ""
+    sqs_inbound_queue_url: str = ""
+    mailbox_secret_prefix: str = ""
+    local_scheduler_enabled: bool = False
+    api_origin: str = "http://localhost:8000"
+    s3_bucket_files: str = "insureit-files"
+    s3_endpoint_url: str = ""  # set only for MinIO or the test stand-in; empty means real AWS
+    s3_public_endpoint_url: str = ""  # the address a browser can reach (pre-signed URLs use it locally)
+    sqs_endpoint_url: str = ""
+    sqs_jobs_queue_url: str = ""
+    sqs_mail_events_queue_url: str = ""
+    clamav_host: str = "127.0.0.1"
+    clamav_port: int = 3310
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+    microsoft_client_id: str = ""
+    microsoft_client_secret: SecretStr = SecretStr("")
 
     @model_validator(mode="after")
     def _production_is_strict(self) -> Self:
@@ -51,11 +72,17 @@ class Settings(BaseSettings):
             raise ValueError("data must stay in ap-south-1")
         if not self.app_origin.startswith("https://"):
             raise ValueError("app_origin must be https in production")
-        for name in ("database_url", "worker_database_url", "owner_database_url"):
-            query = make_url(getattr(self, name)).query
-            if str(query.get("ssl", query.get("sslmode", ""))) not in _TLS_MODES:
-                raise ValueError(f"{name} must require TLS")
         return self
+
+    def require_tls(self, *names: str) -> None:
+        """Production only. Called for the database URLs this process actually connects with, so the API
+        does not need the owner URL at all. asyncpg takes `ssl=` only; any other spelling is refused."""
+        if self.env != "production":
+            return
+        for name in names:
+            query = make_url(getattr(self, name)).query
+            if str(query.get("ssl", "")) not in _TLS_MODES:
+                raise ValueError(f"{name} must set ssl=require, verify-ca or verify-full")
 
 
 @lru_cache
