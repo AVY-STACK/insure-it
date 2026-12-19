@@ -205,30 +205,52 @@ async def test_last_admin_cannot_be_demoted(su: asyncpg.Connection, world: World
             await db.execute("UPDATE users SET is_admin=false WHERE id=$1", uid)
 
 
-async def test_two_admins_cannot_remove_each_other(su: asyncpg.Connection, world: World) -> None:
+async def only_admins(su: asyncpg.Connection, tier: str, keep: list[UUID]) -> None:
+    """Tests share the platform tier, so switch off every other platform user first."""
+    if tier != "platform":
+        return
+    await su.execute("SET session_replication_role=replica")
+    await su.execute("UPDATE users SET status='inactive' WHERE tier='platform' AND id <> ALL($1)", keep)
+    await su.execute("SET session_replication_role=origin")
+
+
+OFF = "UPDATE users SET status='inactive' WHERE id=$1"
+GONE = (
+    "UPDATE users SET status='anonymised', email_enc=NULL, email_hmac=NULL, phone_enc=NULL,"
+    " password_hash=NULL, totp_secret_enc=NULL, mfa_enabled=false WHERE id=$1"
+)
+
+
+@pytest.mark.parametrize("tier", ["platform", "group", "company"])
+async def test_two_admins_cannot_remove_each_other(su: asyncpg.Connection, world: World, tier: str) -> None:
+    g = None if tier == "platform" else world.g[0]
+    c = world.c[0][0] if tier == "company" else None
+    users = [await add_user(su, tier, g, c), await add_user(su, tier, g, c)]
+    await only_admins(su, tier, users)
+    async with as_tier(tier, g, c, user=users[0]) as one, as_tier(tier, g, c, user=users[1]) as two:
+        await one.execute(OFF, users[1])
+        second = asyncio.create_task(two.execute(OFF, users[0]))
+        await asyncio.sleep(0.2)
+        waited = not second.done()
+        await one.execute("COMMIT")
+        with pytest.raises(asyncpg.CheckViolationError):
+            await second
+        assert waited
+    left = await su.fetchval("SELECT count(*) FROM users WHERE id = ANY($1) AND status='active'", users)
+    assert left == 1
+
+
+async def test_withdrawal_and_removal_at_once_take_turns(su: asyncpg.Connection, world: World) -> None:
+    """Withdrawal may remove the last admin, but a removal running beside it must see the result."""
     g, c = world.g[0], world.c[0][0]
     users = [await add_user(su, "company", g, c), await add_user(su, "company", g, c)]
-    conns = [await asyncpg.connect(dsn("app_user")) for _ in users]
-    txs = [conn.transaction() for conn in conns]
-    for conn, tx in zip(conns, txs, strict=True):
-        await tx.start()
-        await conn.execute(
-            "SELECT set_config('app.tier','company',true), set_config('app.group_id',$1,true),"
-            " set_config('app.company_id',$2,true)",
-            str(g),
-            str(c),
-        )
-    off = "UPDATE users SET status='inactive' WHERE id=$1"
-    await conns[0].execute(off, users[0])
-    second = asyncio.create_task(conns[1].execute(off, users[1]))
-    await asyncio.sleep(0.2)
-    assert not second.done()
-    await txs[0].commit()
-    with pytest.raises(asyncpg.CheckViolationError):
-        await second
-    await txs[1].rollback()
-    for conn in conns:
-        await conn.close()
+    async with as_tier("company", g, c, user=users[0]) as one, as_tier("company", g, c) as two:
+        await one.execute(GONE, users[0])
+        second = asyncio.create_task(two.execute(OFF, users[1]))
+        await asyncio.sleep(0.2)
+        await one.execute("COMMIT")
+        with pytest.raises(asyncpg.CheckViolationError):
+            await second
 
 
 async def test_user_cannot_change_scope(su: asyncpg.Connection, world: World) -> None:

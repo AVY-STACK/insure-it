@@ -1,53 +1,42 @@
 /**
- * Hand-written shapes for the assumed endpoints. This is the single place to swap for types
- * generated into ./schema.gen.ts (`npm run gen:api-types`) once docs/openapi.json exists.
+ * Shapes the app uses, taken straight from the generated schema (`npm run gen:api-types`,
+ * source docs/openapi.json). Nothing is hand-written here, so a backend change shows up as a
+ * type error instead of a runtime surprise.
  */
+import type { components } from './schema.gen';
+
+type S = components['schemas'];
+
 export type { components, paths } from './schema.gen';
 
-export type Tier = 'platform' | 'group' | 'company';
-export type ThemePreference = 'system' | 'light' | 'dark';
-
-export interface Scope {
-  id: string;
-  name: string;
-  alias: string;
-}
-
-export interface SupportSession {
-  company_name: string;
-  mode: 'read_only' | 'read_write';
-  ends_at: string;
-}
-
-export interface CurrentUser {
-  id: string;
-  name: string;
-  tier: Tier;
-  is_admin: boolean;
-  permissions: string[];
-  group: Scope | null;
-  company: Scope | null;
-  theme_preference: ThemePreference;
-  email_notifications: boolean;
-  support_session: SupportSession | null;
-}
-
-export interface AppNotification {
-  id: string;
-  title: string;
-  body: string;
-  link: string | null;
-  created_at: string;
-  read_at: string | null;
-}
-
-export interface NotificationPage {
-  items: AppNotification[];
-  unread_count: number;
-}
-
-export interface CompanyOption {
-  id: string;
-  name: string;
-  alias: string;
-}
+export type CurrentUser = S['CurrentUser'];
+export type Tier = CurrentUser['tier'];
+export type ThemePreference = CurrentUser['theme_preference'];
+export type Scope = S['Scope'];
+export type SupportSession = S['SupportSession'];
+export type AppNotification = S['NotificationOut'];
+export type NotificationPage = S['NotificationPage'];
+export type CompanyOption = S['CompanyOption'];
+export type CompanyOut = S['CompanyOut'];
+export type CompanyCreate = S['CompanyCreate'];
+export type GroupOut = S['GroupOut'];
+export type GroupCreate = S['GroupCreate'];
+export type SubscriptionOut = S['SubscriptionOut'];
+export type UserOut = S['UserOut'];
+export type UserCreate = S['UserCreate'];
+export type UserUpdate = S['UserUpdate'];
+export type RoleOut = S['RoleOut'];
+export type RoleIn = S['RoleIn'];
+export type PermissionOut = S['PermissionOut'];
+export type PlantOut = S['PlantOut'];
+export type StorageOut = S['StorageOut'];
+export type DomainOut = S['DomainOut'];
+export type GrantOut = S['GrantOut'];
+export type GrantCreate = S['GrantCreate'];
+export type AuditOut = S['AuditOut'];
+export type ConsentOut = S['ConsentOut'];
+export type ConsentIn = S['ConsentIn'];
+export type NoticeOut = S['NoticeOut'];
+export type RetentionRuleOut = S['RetentionRuleOut'];
+export type PlatformOverview = S['PlatformOverview'];
+export type SignInResult = S['ChallengeResponse'];

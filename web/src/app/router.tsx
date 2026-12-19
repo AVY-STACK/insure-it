@@ -1,26 +1,13 @@
 import { createBrowserRouter, createMemoryRouter, Navigate } from 'react-router-dom';
 import type { RouteObject } from 'react-router-dom';
-import { AcceptInvitePage } from '@/modules/auth/AcceptInvitePage';
 import { AuthLayout } from '@/modules/auth/AuthLayout';
-import { ForgotPasswordPage } from '@/modules/auth/ForgotPasswordPage';
-import { MfaSetupPage } from '@/modules/auth/MfaSetupPage';
-import { ResetPasswordPage } from '@/modules/auth/ResetPasswordPage';
-import { SignInPage } from '@/modules/auth/SignInPage';
 import { NotBuiltState } from '@/components/states';
 import { PageHeading } from '@/components/PageHeading';
+import { builtPages } from './builtPages';
 import { NotFoundState, RequireSignedIn, RouteGuard } from './guards';
 import { NotBuiltPage, Titled } from './pages';
 import { publicRoutes, signedInRoutes } from './routes';
 import type { RouteDef } from './routes';
-
-/** Pages that exist. A route not listed here renders the "not built yet" state, whatever its `built` flag. */
-const builtPages: Record<string, () => React.ReactNode> = {
-  P1: () => <SignInPage />,
-  P2: () => <MfaSetupPage />,
-  P3a: () => <ForgotPasswordPage />,
-  P3b: () => <ResetPasswordPage />,
-  P4: () => <AcceptInvitePage />,
-};
 
 function PublicNotBuilt({ route }: { route: RouteDef }) {
   return (

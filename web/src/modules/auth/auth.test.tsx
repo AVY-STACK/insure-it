@@ -403,3 +403,36 @@ describe('accept invite', () => {
     expect(screen.queryByTestId('new-password-form')).toBeNull();
   });
 });
+
+describe('focus on a failed submit', () => {
+  it('goes to the first invalid field in screen order, not registration order', async () => {
+    mockApi(noSession);
+    const user = userEvent.setup();
+    renderApp('/sign-in');
+    await user.click(await screen.findByTestId('sign-in-submit'));
+    await screen.findByText('Enter your password.');
+    expect(screen.getByTestId('alias-input')).toHaveFocus();
+
+    await user.type(screen.getByTestId('alias-input'), 'compa');
+    await user.click(screen.getByTestId('sign-in-submit'));
+    await waitFor(() => {
+      expect(screen.getByTestId('email-input')).toHaveFocus();
+    });
+
+    await user.type(screen.getByTestId('email-input'), 'a@example.test');
+    await user.click(screen.getByTestId('sign-in-submit'));
+    await waitFor(() => {
+      expect(screen.getByTestId('password-input')).toHaveFocus();
+    });
+  });
+
+  it('does the same on forgot-password', async () => {
+    mockApi(noSession);
+    const user = userEvent.setup();
+    renderApp('/forgot-password');
+    await user.click(await screen.findByTestId('forgot-submit'));
+    await waitFor(() => {
+      expect(screen.getByTestId('alias-input')).toHaveFocus();
+    });
+  });
+});

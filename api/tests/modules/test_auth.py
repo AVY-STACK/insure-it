@@ -225,7 +225,9 @@ async def test_recovery_code_is_single_use(
     stored = await su.fetch(
         "SELECT code_hash FROM recovery_codes WHERE user_id=$1 AND deleted_at IS NULL", p.id
     )
-    assert len(stored) == 10 and all(c not in " ".join(r["code_hash"] for r in stored) for c in codes)
+    assert len(stored) == 10 and all(
+        c.encode() not in b" ".join(r["code_hash"] for r in stored) for c in codes
+    )
     tok = (await step_one(client, su, p)).json()["challenge_token"]
     use = await client.post(
         f"{API}/mfa/verify", json={"challenge_token": tok, "recovery_code": codes[0].lower()}

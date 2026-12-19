@@ -7,7 +7,7 @@ from sqlalchemy import FetchedValue, ForeignKey, SmallInteger, Text
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import TenantRecord
+from app.models.base import TenantRecord, secret
 from app.models.enums import (
     EmailConnectionStatus,
     EmailMessageDirection,
@@ -62,11 +62,11 @@ class SecureLink(TenantRecord):
 
     plant_id: Mapped[UUID] = mapped_column(ForeignKey("plants.id"), server_default=FetchedValue())
     claim_id: Mapped[UUID] = mapped_column(ForeignKey("claims.id"))
-    token_hash: Mapped[bytes]
+    token_hash: Mapped[bytes] = secret()
     purpose: Mapped[SecureLinkPurpose] = mapped_column(Text)
     recipient_email_enc: Mapped[bytes]
     expires_at: Mapped[datetime]
-    otp_hash: Mapped[bytes | None]
+    otp_hash: Mapped[bytes | None] = secret()
     otp_expires_at: Mapped[datetime | None]
     otp_sends: Mapped[int] = mapped_column(SmallInteger, server_default=FetchedValue())
     otp_attempts: Mapped[int] = mapped_column(SmallInteger, server_default=FetchedValue())

@@ -9,6 +9,7 @@ from migrations.helpers import (
     drop,
     policy,
     run,
+    same_plant_document,
     secure,
     stamp,
     tenant_table,
@@ -96,6 +97,7 @@ CREATE INDEX ix_reminders_due ON reminders (company_id, due_date) WHERE done_at 
     )
     actors("generated_pdfs", "generated_by")
     _ref_trigger("generated_pdfs", "entity_type", "entity_id")
+    same_plant_document("generated_pdfs")
     run("CREATE INDEX ix_generated_pdfs_entity ON generated_pdfs (entity_type, entity_id)")
     # Consent covers users of every tier, so company_id may be empty, as it is on users.
     run(f"""
@@ -113,6 +115,9 @@ CREATE TABLE consent_records ({BASE},
     WHEN 'group' THEN group_id IS NOT NULL AND company_id IS NULL
     ELSE num_nulls(group_id, company_id) = 0 END),
   CHECK (person_type = 'user' OR tier = 'company'),
+  -- A person's data is on their own row, so that row is the record the consent is about.
+  CONSTRAINT consent_is_about_the_person CHECK (record_id = person_id
+    AND record_type = CASE person_type WHEN 'user' THEN 'users' ELSE 'claim_contacts' END),
   CHECK (withdrawn_at IS NOT NULL OR num_nonnulls(withdrawn_by, withdrawal_reason) = 0))
 --;
 CREATE INDEX ix_consent_records_company ON consent_records (company_id, created_at DESC, id)

@@ -1,6 +1,7 @@
 """PostgreSQL versions of the shared stores (the API runs as two tasks, so memory is not enough)."""
 
 import json
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -11,7 +12,7 @@ from app.core.context import TenantContext
 from app.core.db import tenant_session
 from app.core.idempotency import KeyReused, StoredResponse
 from app.core.jsontypes import JsonObject
-from app.core.ratelimit import Attempts
+from app.core.ratelimit import Attempts, Decision, Rule, plan
 
 _ANON = TenantContext(user_id=None, tier=None)
 
@@ -38,6 +39,26 @@ class PgRateLimitStore:
     async def reset(self, key: str) -> None:
         async with tenant_session(_ANON) as s:
             await s.execute(text("SELECT fn_rl_reset(:k)"), {"k": key})
+
+    async def reserve(self, rules: Sequence[Rule], now: datetime) -> Decision:
+        """One transaction: advisory locks on the keys (sorted, so no deadlock), read, decide, count. The
+        lock serialises concurrent attempts on a key, so each sees the others' reservations. Uses only the
+        existing definer functions."""
+        async with tenant_session(_ANON) as s:
+            for key in sorted({r.key for r in rules}):
+                await s.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": key})
+            rows: dict[str, Attempts | None] = {}
+            for r in rules:
+                row = (await s.execute(text("SELECT * FROM fn_rl_get(:k)"), {"k": r.key})).one_or_none()
+                rows[r.key] = None if row is None else Attempts(row.failures, row.last_failure_at)
+            decision = plan(rows, rules, now)
+            if decision.allowed:
+                for r in (r for r in rules if r.counted_on_reserve):
+                    await s.execute(
+                        text("SELECT * FROM fn_rl_record_failure(:k, :n, :d)"),
+                        {"k": r.key, "n": now, "d": int(r.decay.total_seconds())},
+                    )
+        return decision
 
 
 class PgIdempotencyStore:

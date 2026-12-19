@@ -232,3 +232,15 @@ async def test_export_has_only_visible_rows_neutralises_cells_and_audits_itself(
         )
         == 1
     )
+
+
+async def test_admin_with_a_plant_role_still_works_on_the_whole_company(
+    client: httpx.AsyncClient, seed: Seeder
+) -> None:
+    """The database hides the audit log from plant-limited users. An admin is never plant-limited."""
+    org = await seed.org()
+    boss = await seed.user("company", org, permissions=("incidents.report",), plant_scoped=True)
+    body = {"erp_plant_code": "1", "name": "P"}
+    assert (await client.post("/api/v1/plants", json=body, headers=boss.headers())).status_code == 201
+    seen = await client.get("/api/v1/audit-log", headers=boss.headers())
+    assert seen.status_code == 200 and len(seen.json()["items"]) == 1

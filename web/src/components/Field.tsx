@@ -1,5 +1,10 @@
 import { forwardRef, useId, useState } from 'react';
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react';
 import { ChevronDownIcon, EyeIcon, EyeOffIcon, AlertIcon } from './icons';
 
 export interface ControlA11y {
@@ -138,3 +143,23 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
     </Field>
   );
 });
+
+export type TextAreaFieldProps = OwnProps & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'>;
+
+export const TextAreaField = forwardRef<HTMLTextAreaElement, TextAreaFieldProps>(
+  function TextAreaField({ label, hint, error, optional, className = '', ...area }, ref) {
+    return (
+      <Field label={label} hint={hint} error={error} optional={optional}>
+        {(a11y) => (
+          <textarea
+            ref={ref}
+            rows={4}
+            className={`${controlClass} py-2 ${className}`}
+            {...a11y}
+            {...area}
+          />
+        )}
+      </Field>
+    );
+  },
+);

@@ -122,7 +122,7 @@ CREATE UNIQUE INDEX uq_checklist_items ON checklist_items (policy_type_id, insur
         f"""type text NOT NULL CHECK (type IN ({LETTERS})), version integer NOT NULL CHECK (version > 0),
         source text NOT NULL, UNIQUE (type, version)""",
         # The layout is a fixed file in the repository; the row only names it.
-        seed="(type, version, source) SELECT t, 1, '{% include \"letters/' || t || '.html\" %}'"  # noqa: S608
+        seed="(type, version, source) SELECT t, 1, '{% include \"letters/' || t || '.html\" %}'"  # noqa: S608  # nosec B608
         f" FROM unnest(ARRAY[{LETTERS}]) AS t",
     )
     platform_table(

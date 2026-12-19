@@ -92,6 +92,7 @@ class ClaimContact(TenantRecord):
     name_enc: Mapped[bytes]
     email_enc: Mapped[bytes | None]
     phone_enc: Mapped[bytes | None]
+    anonymised_at: Mapped[datetime | None]
 
 
 class ClaimStatusHistory(TenantRecord):

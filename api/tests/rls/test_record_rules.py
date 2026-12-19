@@ -113,9 +113,9 @@ async def test_preparer_cannot_approve(su: asyncpg.Connection, fresh: Cell) -> N
             async with db.transaction():
                 await db.execute(approve, claim, preparer)
         with pytest.raises(DENIED):  # approved in someone else's name
-            await db.execute(approve, claim, approver)
-    await su.execute(prepare, claim, preparer)
-    async with as_tier("company", fresh.group, fresh.company, user=approver) as db:
+            async with db.transaction():
+                await db.execute(approve, claim, approver)
+        await db.execute("SELECT set_config('app.user_id',$1,true)", str(approver))
         assert await db.execute(approve, claim, approver) == "UPDATE 1"
 
 
@@ -248,7 +248,7 @@ async def test_company_cannot_approve_its_template(cat: Catalogue) -> None:
 async def test_unapproved_versions_are_for_the_platform(su: asyncpg.Connection, cat: Catalogue) -> None:
     vid = await su.fetchval(
         "INSERT INTO template_versions(template_id,version_no,s3_key,file_name,mime,size_bytes)"
-        " VALUES($1,9999,$2,'f','m',1) RETURNING id",
+        " VALUES($1,9999,$2,'template-v9999.pdf','m',1) RETURNING id",
         cat.lib["templates"],
         f"shared/templates/{uuid4()}",
     )
@@ -295,6 +295,10 @@ async def test_public_lookups(su: asyncpg.Connection, fresh: Cell) -> None:
     await user.close()
 
 
+def own_row(cell: Cell) -> Row:
+    return {"record_type": "users", "record_id": cell.id("users")}
+
+
 async def test_consent_needs_a_published_notice_and_the_right_person(
     su: asyncpg.Connection, cat: Catalogue
 ) -> None:
@@ -310,7 +314,7 @@ async def test_consent_needs_a_published_notice_and_the_right_person(
         with pytest.raises(DENIED):
             async with db.transaction():
                 await insert(db, "consent_records", record(person_id=sibling.id("claim_contacts")))
-        row = record(person_type="user", person_id=me.id("users"))
+        row = record(person_type="user", person_id=me.id("users"), **own_row(me))
         await insert(db, "consent_records", row)
         withdraw = "UPDATE consent_records SET withdrawn_at=now(), withdrawn_by=app_user_id() WHERE id=$1"
         with pytest.raises(asyncpg.RaiseError):
@@ -330,7 +334,9 @@ async def test_reporter_records_own_consent_only(cat: Catalogue) -> None:
         with pytest.raises(DENIED):
             async with db.transaction():
                 await insert(db, "consent_records", base)
-        await insert(db, "consent_records", {**base, "person_type": "user", "person_id": me.id("users")})
+        await insert(
+            db, "consent_records", {**base, "person_type": "user", "person_id": me.id("users"), **own_row(me)}
+        )
 
 
 async def test_group_admin_consent_is_private_to_the_group(su: asyncpg.Connection, cat: Catalogue) -> None:
@@ -341,6 +347,8 @@ async def test_group_admin_consent_is_private_to_the_group(su: asyncpg.Connectio
         "company_id": None,
         "person_type": "user",
         "person_id": admin,
+        "record_type": "users",
+        "record_id": admin,
         "given_by": admin,
     }
     await insert(su, "consent_records", row)

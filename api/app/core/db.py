@@ -11,6 +11,7 @@ from app.core.context import TenantContext, apply_context
 @lru_cache
 def get_engine(worker: bool = False) -> AsyncEngine:
     s = get_settings()
+    s.require_tls("worker_database_url" if worker else "database_url")
     return create_async_engine(s.worker_database_url if worker else s.database_url, pool_pre_ping=True)
 
 

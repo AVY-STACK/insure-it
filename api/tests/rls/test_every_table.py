@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import pytest
 
+from app.core.keys import PLATFORM_SCOPE_ID
 from tests.conftest import dsn
 from tests.rls.catalogue import (
     COMPANY_TABLES,
@@ -32,6 +33,10 @@ GRANTED = [t for t in COMPANY_TABLES if RULES.get(t, USUAL).platform_needs_grant
 # Written by the group, and carrying company_id (an invite follows its user instead).
 GROUP_WRITES = [t for t in COMPANY_TABLES if t not in RULES and t != "invites"]
 every_company_table = pytest.mark.parametrize("table", COMPANY_TABLES)
+# The API and the worker have their own database roles. Every rule must hold for both.
+each_role = pytest.mark.parametrize("role", ["app_user", "app_worker"])
+# A coverage line would open its policy to the person who writes it.
+NOT_BY_REPORTERS = VIA_POLICY | {"policy_coverage"}
 
 
 @pytest.fixture(scope="module")
@@ -42,20 +47,22 @@ async def cat() -> AsyncIterator[Catalogue]:
 
 
 @asynccontextmanager
-async def company(cat: Catalogue, cell: Cell, plants: str = "*") -> AsyncIterator[asyncpg.Connection]:
-    async with as_tier("company", cell.group, cell.company, plants, cell.id("users")) as db:
+async def company(
+    cat: Catalogue, cell: Cell, plants: str = "*", role: str = "app_user"
+) -> AsyncIterator[asyncpg.Connection]:
+    async with as_tier("company", cell.group, cell.company, plants, cell.id("users"), role=role) as db:
         yield db
 
 
 @asynccontextmanager
-async def group(cat: Catalogue, n: int) -> AsyncIterator[asyncpg.Connection]:
-    async with as_tier("group", cat.cells[n][0][0].group, user=cat.group_admins[n]) as db:
+async def group(cat: Catalogue, n: int, role: str = "app_user") -> AsyncIterator[asyncpg.Connection]:
+    async with as_tier("group", cat.cells[n][0][0].group, user=cat.group_admins[n], role=role) as db:
         yield db
 
 
 @asynccontextmanager
-async def platform(cat: Catalogue) -> AsyncIterator[asyncpg.Connection]:
-    async with as_tier("platform", user=cat.lib["platform_user"]) as db:
+async def platform(cat: Catalogue, role: str = "app_user") -> AsyncIterator[asyncpg.Connection]:
+    async with as_tier("platform", user=cat.lib["platform_user"], role=role) as db:
         yield db
 
 
@@ -172,17 +179,91 @@ async def test_every_foreign_key_is_indexed(su: asyncpg.Connection) -> None:
     assert bad == []
 
 
+BOTH = ("app_user", "app_worker")
+READ, INSERT, UPDATE = ("p_read", "SELECT", BOTH), ("p_insert", "INSERT", BOTH), ("p_update", "UPDATE", BOTH)
+DEFINER_READ = ("p_definer", "SELECT", ("app_definer",))
+DEFINER_ALL = ("p_definer", "ALL", ("app_definer",))
+DEFINER_USE = ("p_definer_use", "UPDATE", ("app_definer",))
+NOT_USUAL = {
+    "groups": {READ, INSERT, UPDATE, DEFINER_READ},
+    "companies": {READ, INSERT, UPDATE, DEFINER_READ},
+    "support_grants": {READ, INSERT, UPDATE, DEFINER_READ},
+    "audit_log": {READ, INSERT},
+    "data_keys": {READ, INSERT},
+    "users": {READ, INSERT, UPDATE, DEFINER_READ},
+    "invites": {READ, INSERT, UPDATE, DEFINER_READ},
+    "refresh_tokens": {READ, INSERT, UPDATE, DEFINER_READ},
+    "recovery_codes": {READ, INSERT, UPDATE, DEFINER_READ, DEFINER_USE},
+    "subscriptions": {READ, INSERT, UPDATE, DEFINER_READ},
+    "claims": {READ, INSERT, UPDATE, DEFINER_READ},
+    "secure_links": {READ, INSERT, UPDATE, DEFINER_ALL},
+    "failed_signins": {READ, DEFINER_ALL},
+    "claim_status_history": {READ, INSERT},
+    "link_access_log": {READ, INSERT},
+    "number_counters": {DEFINER_ALL},
+    "rate_limit_counters": {DEFINER_ALL},
+    "idempotency_keys": {READ, INSERT, UPDATE, DEFINER_ALL},
+}
+# Insert is narrower than update here; both are tested by behaviour.
+INSERT_IS_NARROWER = {"template_submissions", "users", "invites", "notifications"}
+
+
+async def test_every_policy_is_expected(su: asyncpg.Connection) -> None:
+    """Policies add up, so one extra policy opens a table. Names, commands, roles and kind are exact."""
+    rows = await su.fetch(
+        "SELECT tablename t, policyname p, cmd, roles::text[] r, permissive k, qual, with_check w"
+        " FROM pg_policies"
+    )
+    found: dict[str, set[tuple[str, str, tuple[str, ...]]]] = {}
+    for r in rows:
+        found.setdefault(r["t"], set()).add((r["p"], r["cmd"], tuple(sorted(r["r"]))))
+        assert r["k"] == "PERMISSIVE"
+        if "app_definer" not in r["r"]:
+            assert "true" not in (r["qual"], r["w"]), r["t"]
+    tables = [*COMPANY_TABLES, *LIBRARY, *PERSONAL, *DEDICATED]
+    assert found == {t: NOT_USUAL.get(t, {READ, INSERT, UPDATE}) for t in tables}
+
+
 async def test_update_and_insert_checks_are_the_same(su: asyncpg.Connection) -> None:
     """Insert denials can come from a trigger first, so prove that the policy would refuse as well."""
     rows = await su.fetch("SELECT tablename t, policyname p, qual, with_check w FROM pg_policies")
     by = {(r["t"], r["p"]): r for r in rows}
-    for table in UPDATABLE:
+    for table, policy in by:
+        if policy != "p_update":
+            continue
         update = by[(table, "p_update")]
         assert update["qual"] == update["w"], table
-        if table != "template_submissions":
+        if table not in INSERT_IS_NARROWER:
             assert by[(table, "p_insert")]["w"] == update["w"], table
-    open_policies = [r["t"] for r in rows if r["p"] != "p_definer" and "true" in (r["qual"], r["w"])]
-    assert open_policies == []
+
+
+async def test_table_rights_are_expected(su: asyncpg.Connection) -> None:
+    """What each application role holds, whole table or by column."""
+    none = {"rate_limit_counters", "number_counters"}
+    read_only = {"permissions", "failed_signins"}
+    no_update = {"audit_log", "data_keys", "claim_status_history", "link_access_log"}
+    for role in BOTH:
+        for table in [*COMPANY_TABLES, *LIBRARY, *PERSONAL, *DEDICATED]:
+            got = {
+                right
+                for right in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")
+                if await su.fetchval(
+                    "SELECT has_table_privilege($1,$2,$3)"
+                    if right in ("DELETE", "TRUNCATE")
+                    else "SELECT has_any_column_privilege($1,$2,$3)",
+                    role,
+                    table,
+                    right,
+                )
+            }
+            want = {"SELECT", "INSERT", "UPDATE"}
+            if table in none:
+                want = set()
+            elif table in read_only:
+                want = {"SELECT"}
+            elif table in no_update:
+                want = {"SELECT", "INSERT"}
+            assert got == want, (role, table)
 
 
 async def test_money_has_two_decimals(su: asyncpg.Connection) -> None:
@@ -197,25 +278,28 @@ async def test_money_has_two_decimals(su: asyncpg.Connection) -> None:
 
 
 @every_company_table
-async def test_company_sees_only_itself(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_company_sees_only_itself(cat: Catalogue, table: str, role: str) -> None:
     me = cat.cells[0][0]
-    async with company(cat, me[0]) as db:
+    async with company(cat, me[0], role=role) as db:
         assert await visible(db, table, all_cells(cat)) == {c.id(table) for c in me}
-    async with as_tier("") as db:
+    async with as_tier("", role=role) as db:
         assert await db.fetchval(f"SELECT count(*) FROM {table}") == 0
 
 
 @every_company_table
-async def test_group_sees_only_its_companies(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_group_sees_only_its_companies(cat: Catalogue, table: str, role: str) -> None:
     mine = [c for co in cat.cells[0] for c in co] if RULES.get(table, USUAL).group_read else []
-    async with group(cat, 0) as db:
+    async with group(cat, 0, role) as db:
         assert await visible(db, table, all_cells(cat)) == {c.id(table) for c in mine}
 
 
 @every_company_table
-async def test_company_writes_only_itself(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_company_writes_only_itself(cat: Catalogue, table: str, role: str) -> None:
     rule, me = RULES.get(table, USUAL), cat.cells[0][0][0]
-    async with company(cat, me) as db:
+    async with company(cat, me, role=role) as db:
         assert await may_insert(db, cat, table, me) == (rule.insert and rule.company_write)
         assert await may_update(db, table, me) == (rule.update and rule.company_write)
         for other in (cat.cells[0][1][0], cat.cells[1][0][0]):
@@ -226,9 +310,10 @@ async def test_company_writes_only_itself(cat: Catalogue, table: str) -> None:
 
 
 @every_company_table
-async def test_group_writes_only_its_companies(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_group_writes_only_its_companies(cat: Catalogue, table: str, role: str) -> None:
     rule = RULES.get(table, USUAL)
-    async with group(cat, 0) as db:
+    async with group(cat, 0, role) as db:
         for mine in (cat.cells[0][0][0], cat.cells[0][1][0]):
             assert await may_insert(db, cat, table, mine) == (rule.insert and rule.group_read)
             assert await may_update(db, table, mine) == (rule.update and rule.group_read)
@@ -237,8 +322,9 @@ async def test_group_writes_only_its_companies(cat: Catalogue, table: str) -> No
 
 
 @pytest.mark.parametrize("table", GROUP_WRITES)
+@each_role
 async def test_row_cannot_point_at_another_company(
-    su: asyncpg.Connection, cat: Catalogue, table: str
+    su: asyncpg.Connection, cat: Catalogue, table: str, role: str
 ) -> None:
     """The group may write both companies, so only the keys and triggers can refuse this."""
     parents = await su.fetch(
@@ -257,7 +343,7 @@ async def test_row_cannot_point_at_another_company(
     )
     here, sibling = cat.cells[0][0][0], cat.cells[0][1][0]
     # Soft deleted rows are outside the unique indexes, so a duplicate cannot hide a missing key.
-    async with group(cat, 0) as db:
+    async with group(cat, 0, role) as db:
         async with db.transaction():
             own = {**cat.row(table, here), "deleted_at": SOON}
             await insert(db, table, own | ({"given_by": cat.group_admins[0]} if "given_by" in own else {}))
@@ -271,9 +357,10 @@ async def test_row_cannot_point_at_another_company(
 
 
 @pytest.mark.parametrize("table", GROUP_WRITES)
-async def test_row_cannot_move_to_another_company(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_row_cannot_move_to_another_company(cat: Catalogue, table: str, role: str) -> None:
     here, sibling = cat.cells[0][0][0], cat.cells[0][1][0]
-    async with group(cat, 0) as db:
+    async with group(cat, 0, role) as db:
         with pytest.raises(asyncpg.RaiseError):
             await db.execute(f"UPDATE {table} SET company_id=$2 WHERE id=$1", here.id(table), sibling.company)
 
@@ -282,9 +369,10 @@ async def test_row_cannot_move_to_another_company(cat: Catalogue, table: str) ->
 
 
 @every_company_table
-async def test_platform_without_a_grant(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_platform_without_a_grant(cat: Catalogue, table: str, role: str) -> None:
     rule, cell = RULES.get(table, USUAL), cat.cells[0][0][0]
-    async with platform(cat) as db:
+    async with platform(cat, role) as db:
         seen = await visible(db, table, all_cells(cat))
         if rule.platform_needs_grant:
             assert seen == set()
@@ -295,18 +383,24 @@ async def test_platform_without_a_grant(cat: Catalogue, table: str) -> None:
 
 
 @pytest.mark.parametrize("table", GRANTED)
-async def test_platform_with_a_read_grant(su: asyncpg.Connection, cat: Catalogue, table: str) -> None:
+@each_role
+async def test_platform_with_a_read_grant(
+    su: asyncpg.Connection, cat: Catalogue, table: str, role: str
+) -> None:
     cells = cat.cells[0][0]
-    async with support(su, cells[0], "read_only"), platform(cat) as db:
+    async with support(su, cells[0], "read_only"), platform(cat, role) as db:
         assert await visible(db, table, all_cells(cat)) == {c.id(table) for c in cells}
         assert not await may_insert(db, cat, table, cells[0])
         assert not await may_update(db, table, cells[0])
 
 
 @pytest.mark.parametrize("table", GRANTED)
-async def test_platform_with_a_write_grant(su: asyncpg.Connection, cat: Catalogue, table: str) -> None:
+@each_role
+async def test_platform_with_a_write_grant(
+    su: asyncpg.Connection, cat: Catalogue, table: str, role: str
+) -> None:
     rule, cell = RULES.get(table, USUAL), cat.cells[0][0][0]
-    async with support(su, cell, "read_write"), platform(cat) as db:
+    async with support(su, cell, "read_write"), platform(cat, role) as db:
         assert await may_insert(db, cat, table, cell) == rule.insert
         assert await may_update(db, table, cell) == rule.update
         assert not await may_insert(db, cat, table, cat.cells[0][1][0])
@@ -316,10 +410,16 @@ async def test_platform_with_a_write_grant(su: asyncpg.Connection, cat: Catalogu
 
 
 @pytest.mark.parametrize("end", ["expired", "revoked"])
-async def test_platform_loses_every_table_at_once(su: asyncpg.Connection, cat: Catalogue, end: str) -> None:
+@each_role
+async def test_platform_loses_every_table_at_once(
+    su: asyncpg.Connection, cat: Catalogue, end: str, role: str
+) -> None:
     cell = cat.cells[0][0][0]
     lasts = "3 seconds" if end == "expired" else "1 day"
-    async with support(su, cell, "read_write", whole_group=True, lasts=lasts) as gid, platform(cat) as db:
+    async with (
+        support(su, cell, "read_write", whole_group=True, lasts=lasts) as gid,
+        platform(cat, role) as db,
+    ):
         for table in GRANTED:
             assert len(await visible(db, table, all_cells(cat))) == 4, table
         if end == "expired":
@@ -334,20 +434,21 @@ async def test_platform_loses_every_table_at_once(su: asyncpg.Connection, cat: C
 # --- plants -----------------------------------------------------------------------------------------
 
 
-async def test_plant_limits(cat: Catalogue) -> None:
+@each_role
+async def test_plant_limits(cat: Catalogue, role: str) -> None:
     """One plant allowed: the other plant of the same company is out of reach in every plant table."""
     mine, other = cat.cells[0][0]
     tables = [t for t in COMPANY_TABLES if t in cat.plant_tables or t in VIA_POLICY]
     assert len(tables) > 25
     for plants, cells in ((f"{{{mine.id('plants')}}}", [mine]), ("{}", []), ("", [])):
-        async with company(cat, mine, plants) as db:
+        async with company(cat, mine, plants, role=role) as db:
             for table in tables:
                 own = {"user_plants", "reminders"}  # a person always sees their own
                 want = {c.id(table) for c in (cells or ([mine] if table in own else []))}
                 assert await visible(db, table, [mine, other]) == want, table
                 assert not await may_insert(db, cat, table, other), table
                 assert not await may_update(db, table, other), table
-                if cells and table not in VIA_POLICY | {"plants"}:
+                if cells and table not in NOT_BY_REPORTERS | {"plants"}:
                     rule = RULES.get(table, USUAL)
                     assert await may_insert(db, cat, table, mine), table
                     assert await may_update(db, table, mine) == rule.update, table
@@ -375,20 +476,24 @@ async def test_plant_is_copied_from_the_parent(su: asyncpg.Connection, cat: Cata
         assert stored == cell.id("plants")
 
 
-async def test_plant_reporter_cannot_change_policies(cat: Catalogue) -> None:
+@each_role
+async def test_plant_reporter_cannot_change_policies(cat: Catalogue, role: str) -> None:
     mine = cat.cells[0][0][0]
-    async with company(cat, mine, f"{{{mine.id('plants')}}}") as db:
-        for table in sorted(VIA_POLICY):
+    async with company(cat, mine, f"{{{mine.id('plants')}}}", role=role) as db:
+        for table in sorted(NOT_BY_REPORTERS):
             assert not await may_insert(db, cat, table, mine)
             assert not await may_update(db, table, mine)
 
 
-async def test_company_wide_rows_are_hidden_from_plant_users(su: asyncpg.Connection, cat: Catalogue) -> None:
+@each_role
+async def test_company_wide_rows_are_hidden_from_plant_users(
+    su: asyncpg.Connection, cat: Catalogue, role: str
+) -> None:
     cell = cat.cells[0][0][0]
     doc = {**cat.row("documents", cell), "owner_type": "company", "owner_id": cell.company, "plant_id": None}
     run = {**cat.row("sync_runs", cell), "plant_id": None}
     pdf = {**cat.row("generated_pdfs", cell), "entity_type": "company", "entity_id": cell.company}
-    pdf["plant_id"] = None
+    pdf |= {"plant_id": None, "document_id": doc["id"]}
     feed = {**cat.row("erp_connections", cell), "plant_id": None}
     rows: dict[str, Row] = {
         "documents": doc,
@@ -399,9 +504,9 @@ async def test_company_wide_rows_are_hidden_from_plant_users(su: asyncpg.Connect
     for table, row in rows.items():
         await insert(su, table, row)
         sql = f"SELECT count(*) FROM {table} WHERE id=$1"
-        async with company(cat, cell) as db:
+        async with company(cat, cell, role=role) as db:
             assert await db.fetchval(sql, row["id"]) == 1
-        async with company(cat, cell, f"{{{cell.id('plants')}}}") as db:
+        async with company(cat, cell, f"{{{cell.id('plants')}}}", role=role) as db:
             assert await db.fetchval(sql, row["id"]) == 0, table
 
 
@@ -409,7 +514,8 @@ async def test_company_wide_rows_are_hidden_from_plant_users(su: asyncpg.Connect
 
 
 @pytest.mark.parametrize("table", LIBRARY)
-async def test_library_is_read_by_all_and_written_by_platform(cat: Catalogue, table: str) -> None:
+@each_role
+async def test_library_is_read_by_all_and_written_by_platform(cat: Catalogue, table: str, role: str) -> None:
     cell = cat.cells[0][0][0]
     count = f"SELECT count(*) FROM {table} WHERE id=$1"
     update = f"UPDATE {table} SET id=id WHERE id=$1"
@@ -421,13 +527,13 @@ async def test_library_is_read_by_all_and_written_by_platform(cat: Catalogue, ta
                 row["status"] = "pending"
             await insert(db, table, row)
 
-    for session in (company(cat, cell), group(cat, 0)):
+    for session in (company(cat, cell, role=role), group(cat, 0, role)):
         async with session as db:
             assert await db.fetchval(count, cat.lib[table]) == 1
             assert await db.execute(update, cat.lib[table]) == "UPDATE 0"
             with pytest.raises(DENIED):
                 await add(db)
-    async with platform(cat) as db:
+    async with platform(cat, role) as db:
         assert await db.fetchval(count, cat.lib[table]) == 1
         assert await db.execute(update, cat.lib[table]) == "UPDATE 1"
         if table in ("retention_rules", "templates", "timeline_defaults"):
@@ -437,23 +543,27 @@ async def test_library_is_read_by_all_and_written_by_platform(cat: Catalogue, ta
             await add(db)
         with pytest.raises(DENIED):
             await db.execute(f"DELETE FROM {table}")
-    async with as_tier("") as db:
+    async with as_tier("", role=role) as db:
         assert await db.fetchval(f"SELECT count(*) FROM {table}") == 0
 
 
 @pytest.mark.parametrize("table", PERSONAL)
-async def test_personal_rows_belong_to_one_person(su: asyncpg.Connection, cat: Catalogue, table: str) -> None:
+@each_role
+async def test_personal_rows_belong_to_one_person(
+    su: asyncpg.Connection, cat: Catalogue, table: str, role: str
+) -> None:
     me, mate = cat.cells[0][0]
     row = {"id": uuid4(), "user_id": me.id("users"), **PERSONAL[table]()}
+    await su.execute(f"DELETE FROM {table} WHERE user_id=$1", row["user_id"])
     await insert(su, table, row)
     count, update = f"SELECT count(*) FROM {table}", f"UPDATE {table} SET id=id WHERE id=$1"
-    async with company(cat, me) as db:
+    async with company(cat, me, role=role) as db:
         assert await db.fetchval(f"{count} WHERE id=$1", row["id"]) == 1
         assert await db.execute(update, row["id"]) == "UPDATE 1"
         with pytest.raises(DENIED):
             await db.execute(f"DELETE FROM {table}")
     async with support(su, me, "read_write"):
-        for session in (company(cat, mate), group(cat, 0), platform(cat)):
+        for session in (company(cat, mate, role=role), group(cat, 0, role), platform(cat, role)):
             async with session as db:
                 assert await db.fetchval(f"{count} WHERE id=$1", row["id"]) == 0
                 assert await db.execute(update, row["id"]) == "UPDATE 0"
@@ -462,9 +572,10 @@ async def test_personal_rows_belong_to_one_person(su: asyncpg.Connection, cat: C
                         await insert(db, table, {"user_id": me.id("users"), **PERSONAL[table]()})
 
 
-async def test_locked_tables(cat: Catalogue) -> None:
+@each_role
+async def test_locked_tables(cat: Catalogue, role: str) -> None:
     cell = cat.cells[0][0][0]
-    async with platform(cat) as db:
+    async with platform(cat, role) as db:
         assert await db.fetchval("SELECT count(*) FROM permissions") == 12
     for sql in (
         "INSERT INTO permissions(code,description) VALUES('a','b')",
@@ -473,7 +584,7 @@ async def test_locked_tables(cat: Catalogue) -> None:
         "UPDATE number_counters SET last_no=1",
         "UPDATE data_keys SET scope='group'",
     ):
-        for session in (company(cat, cell), platform(cat)):
+        for session in (company(cat, cell, role=role), platform(cat, role)):
             async with session as db:
                 with pytest.raises(DENIED):
                     await db.execute(sql)
@@ -491,3 +602,144 @@ async def test_data_keys_follow_company_access(su: asyncpg.Connection, cat: Cata
             await db.execute(sql, cat.cells[1][0][0].company)
     async with platform(cat) as db:
         assert await db.fetchval(read, sibling.company) == 0
+
+
+# --- the tenancy roots: two groups, both roles ------------------------------------------------------
+
+
+async def ids(db: asyncpg.Connection, table: str, wanted: list[UUID]) -> set[UUID]:
+    column = "scope_id" if table == "data_keys" else "id"
+    rows = await db.fetch(f"SELECT {column} AS id FROM {table} WHERE {column} = ANY($1)", wanted)
+    return {r["id"] for r in rows}
+
+
+async def changes(db: asyncpg.Connection, sql: str, *args: object) -> int:
+    try:
+        async with db.transaction():
+            return int((await db.execute(sql, *args)).split()[-1])
+    except DENIED:
+        return 0
+
+
+@each_role
+async def test_groups_and_companies_of_two_groups(cat: Catalogue, role: str) -> None:
+    g = [cat.cells[0][0][0].group, cat.cells[1][0][0].group]
+    c = [cat.cells[0][0][0].company, cat.cells[0][1][0].company, cat.cells[1][0][0].company]
+    touch, touch_company = (
+        "UPDATE groups SET name='x' WHERE id=$1",
+        "UPDATE companies SET name='x' WHERE id=$1",
+    )
+    new_group = "INSERT INTO groups(name,alias) VALUES('x',$1)"
+    new_company = "INSERT INTO companies(group_id,name,alias) VALUES($1,'x',$2)"
+    alias = uuid4().hex[:9].upper()
+    for session, see, see_c, write, write_c, create in (
+        (company(cat, cat.cells[0][0][0], role=role), {g[0]}, {c[0]}, [0, 0], [1, 0, 0], (0, 0, 0)),
+        (group(cat, 0, role), {g[0]}, {c[0], c[1]}, [0, 0], [1, 1, 0], (0, 1, 0)),
+        (platform(cat, role), set(g), set(c), [1, 1], [0, 0, 0], (1, 0, 0)),
+    ):
+        async with session as db:
+            assert await ids(db, "groups", g) == see
+            assert await ids(db, "companies", c) == see_c
+            assert [await changes(db, touch, i) for i in g] == write
+            assert [await changes(db, touch_company, i) for i in c] == write_c
+            assert await changes(db, new_group, f"G{alias}") == create[0]
+            assert await changes(db, new_company, g[0], f"A{alias}") == create[1]
+            assert await changes(db, new_company, g[1], f"B{alias}") == create[2]
+            for table in ("groups", "companies"):
+                with pytest.raises(DENIED):
+                    async with db.transaction():
+                        await db.execute(f"DELETE FROM {table}")
+
+
+@each_role
+async def test_support_grants_of_two_groups(su: asyncpg.Connection, cat: Catalogue, role: str) -> None:
+    a, sibling, b = cat.cells[0][0][0], cat.cells[0][1][0], cat.cells[1][0][0]
+    add = (
+        "INSERT INTO support_grants(scope,group_id,company_id,mode,ends_at,reason)"
+        " VALUES($1,$2,$3,'read_only',now()+interval '1 day','x')"
+    )
+    async with (
+        support(su, a, "read_only") as own,
+        support(su, sibling, "read_only") as near,
+        support(su, b, "read_only") as far,
+        support(su, a, "read_only", whole_group=True) as wide,
+    ):
+        all_grants = [own, near, far, wide]
+        for session, see, revoke, create in (
+            (company(cat, a, role=role), {own}, [1, 0, 0, 0], [1, 0, 0, 0]),
+            (group(cat, 0, role), {own, near, wide}, [1, 1, 0, 1], [1, 1, 0, 1]),
+            (group(cat, 1, role), {far}, [0, 0, 1, 0], [0, 0, 1, 0]),
+            (platform(cat, role), set(all_grants), [0, 0, 0, 0], [0, 0, 0, 0]),
+        ):
+            async with session as db:
+                assert await ids(db, "support_grants", all_grants) == see
+                got = [
+                    await changes(db, add, "company", a.group, a.company),
+                    await changes(db, add, "company", sibling.group, sibling.company),
+                    await changes(db, add, "company", b.group, b.company),
+                    await changes(db, add, "group", a.group, None),
+                ]
+                assert got == create
+                sql = "UPDATE support_grants SET revoked_at=now() WHERE id=$1"
+                assert [await changes(db, sql, i) for i in all_grants] == revoke
+                with pytest.raises(DENIED):
+                    await db.execute("DELETE FROM support_grants")
+
+
+@each_role
+async def test_data_keys_of_two_groups(su: asyncpg.Connection, cat: Catalogue, role: str) -> None:
+    a, sibling, b = cat.cells[0][0][0], cat.cells[0][1][0], cat.cells[1][0][0]
+    scopes = {a.group: "group", b.group: "group", a.company: "company", sibling.company: "company"}
+    scopes |= {b.company: "company", PLATFORM_SCOPE_ID: "platform"}
+    add = "INSERT INTO data_keys(scope,scope_id,wrapped_key) VALUES($1,$2,'k') ON CONFLICT DO NOTHING"
+    for session, mine in (
+        (company(cat, a, role=role), {a.company}),
+        (group(cat, 0, role), {a.group, a.company, sibling.company}),
+        (group(cat, 1, role), {b.group, b.company}),
+        (platform(cat, role), {a.group, b.group, PLATFORM_SCOPE_ID}),
+    ):
+        async with session as db:
+            for ident, scope in scopes.items():
+                try:
+                    async with db.transaction():
+                        await db.execute(add, scope, ident)
+                    allowed = True
+                except DENIED:
+                    allowed = False
+                assert allowed == (ident in mine), scope
+    for ident, scope in scopes.items():
+        await su.execute(add, scope, ident)
+    for session, mine in (
+        (company(cat, a, role=role), {a.company}),
+        (group(cat, 0, role), {a.group, a.company, sibling.company}),
+        (group(cat, 1, role), {b.group, b.company}),
+        (platform(cat, role), {a.group, b.group, PLATFORM_SCOPE_ID}),
+    ):
+        async with session as db:
+            assert await ids(db, "data_keys", list(scopes)) == mine
+
+
+@each_role
+async def test_group_and_platform_users(cat: Catalogue, role: str) -> None:
+    one, two, avy = cat.group_admins[0], cat.group_admins[1], cat.lib["platform_user"]
+    people = [one, two, avy]
+    add = (
+        "INSERT INTO users(tier,group_id,is_admin,name_enc,email_enc,email_hmac)"
+        " VALUES($1,$2,true,'n','e',gen_random_uuid()::text::bytea)"
+    )
+    g = [cat.cells[0][0][0].group, cat.cells[1][0][0].group]
+    for session, mine in (
+        (company(cat, cat.cells[0][0][0], role=role), set[UUID]()),
+        (group(cat, 0, role), {one}),
+        (group(cat, 1, role), {two}),
+        (platform(cat, role), set(people)),
+    ):
+        async with session as db:
+            assert await ids(db, "users", people) == mine
+            for who in people:
+                assert await changes(db, "UPDATE users SET phone_enc='p' WHERE id=$1", who) == (who in mine)
+            for tier, scope, who in (("group", g[0], one), ("group", g[1], two), ("platform", None, avy)):
+                assert await changes(db, add, tier, scope) == (who in mine)
+    async with as_tier("platform", user=uuid4(), admin=False, role=role) as db:
+        assert await changes(db, add, "platform", None) == 0
+        assert await changes(db, "UPDATE users SET phone_enc='p' WHERE id=$1", avy) == 0

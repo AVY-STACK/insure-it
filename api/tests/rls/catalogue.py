@@ -226,6 +226,24 @@ ROWS: dict[str, Callable[[Cell], Row]] = {
     },
 }
 
+
+def _template_version(i: dict[str, UUID]) -> Row:
+    version = serial()
+    return {
+        "template_id": i["templates"],
+        "version_no": version,
+        "s3_key": f"shared/templates/{uuid4()}",
+        "file_name": f"template-v{version}.pdf",
+        "mime": "application/pdf",
+        "size_bytes": 9,
+        "sha256": b"h",
+        "scan_status": "clean",
+        "status": "approved",
+        "reviewed_by": i["platform_user"],
+        "reviewed_at": SOON,
+    }
+
+
 LIBRARY: dict[str, Callable[[dict[str, UUID]], Row]] = {
     "policy_types": lambda i: {"code": f"T{serial()}", "name": f"T{serial()}", "register_only": True},
     "insurers": lambda i: {"name": f"I{serial()}"},
@@ -247,23 +265,11 @@ LIBRARY: dict[str, Callable[[dict[str, UUID]], Row]] = {
     "consent_notices": lambda i: {"version": 1 + serial(), "purpose": "rls_test", "text": "x"},
     "retention_rules": lambda i: {"record_type": "users"},
     "templates": lambda i: {"checklist_item_id": i["checklist_items"], "insurer_id": i["insurers"]},
-    "template_versions": lambda i: {
-        "template_id": i["templates"],
-        "version_no": serial(),
-        "s3_key": f"shared/templates/{uuid4()}",
-        "file_name": "form.pdf",
-        "mime": "application/pdf",
-        "size_bytes": 9,
-        "sha256": b"h",
-        "scan_status": "clean",
-        "status": "approved",
-        "reviewed_by": i["platform_user"],
-        "reviewed_at": SOON,
-    },
+    "template_versions": _template_version,
 }
 
 PERSONAL: dict[str, Callable[[], Row]] = {
-    "recovery_codes": lambda: {"code_hash": "h"},
+    "recovery_codes": lambda: {"code_hash": b"h"},
     "refresh_tokens": lambda: {"family_id": uuid4(), "token_hash": uuid4().bytes, "expires_at": SOON},
     "notifications": lambda: {"type": "t", "title": "t"},
     "user_preferences": lambda: {"theme": "dark"},

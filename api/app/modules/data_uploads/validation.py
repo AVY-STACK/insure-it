@@ -10,6 +10,7 @@ Number rules (spec: reject ambiguous values rather than guess):
 Date rules: dd-mm-yyyy (separators - / . , day and month may be one digit) or yyyy-mm-dd. Two-digit years,
 month names, serial numbers and mixed separators are rejected."""
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -25,7 +26,7 @@ Value = str | Decimal | date | None
 Row = Mapping[str, Value]
 
 DEFAULT_MAX_ERRORS: Final = 10_000
-_MAX_INT_DIGITS: Final = 16
+_MAX_PRECISION: Final = 18
 _EXCEL_ERRORS: Final = frozenset(
     {"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA", "#SPILL!", "#CALC!"}
 )
@@ -110,7 +111,7 @@ def parse_decimal(value: str | int | float | Decimal, scale: int) -> Decimal:
         raise CellError("invalid_number", "Number is too large.") from None
     if q != dec:
         raise CellError("invalid_number", f"At most {scale} decimal places are allowed.")
-    if q.adjusted() >= _MAX_INT_DIGITS:
+    if q.adjusted() >= _MAX_PRECISION - scale:  # numeric(18, scale)
         raise CellError("invalid_number", "Number is too large.")
     return q
 
@@ -146,7 +147,7 @@ def _parse_text(raw: RawCell, col: ColumnDef) -> str:
     if isinstance(raw, bool) or not isinstance(raw, str | int | float | Decimal):
         raise CellError("invalid_text", "Text expected.")
     if isinstance(raw, float):
-        if raw != int(raw):
+        if not math.isfinite(raw) or raw != int(raw):
             raise CellError("invalid_text", "Text expected, found a decimal number.")
         text = str(int(raw))
     else:
@@ -284,7 +285,13 @@ def _check_references(
     ok = True
     plant = parsed.get("plant_code")
     if feed.checks_plants and isinstance(plant, str) and plant not in ctx.plant_codes:
-        errs.add(row, "plant_code", "unknown_plant", "Plant code is not known for this company.", plant)
+        errs.add(
+            row,
+            "plant_code",
+            "unknown_plant",
+            "Plant code is not known, or is outside the plant scope of this upload.",
+            plant,
+        )
         return False
     sloc = parsed.get("storage_location_code")
     if (

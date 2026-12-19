@@ -5,7 +5,8 @@ is in the same company and visible to the caller, and copies its plant. Incident
 with owner_type 'incident'; filled-in template submissions use owner_type 'template'.
 
 Submitter anonymity: template_versions is the shared table and holds nothing about the submitter.
-Its file is a copy under shared/templates/, because a company key would name the company.
+Its file is a copy under shared/templates/, because a company key would name the company; its file name
+is fixed by a constraint, and the review note stays on the private table.
 template_submissions is the private table, read by the submitting company and the platform only.
 """
 
@@ -14,6 +15,7 @@ from migrations.helpers import (
     CAN_WRITE,
     actors,
     drop,
+    drop_functions,
     platform_table,
     run,
     tenant_table,
@@ -25,7 +27,7 @@ down_revision = "0005"
 branch_labels = None
 depends_on = None
 
-FILE = """s3_key text NOT NULL UNIQUE, file_name text NOT NULL, mime text NOT NULL,
+FILE = """s3_key text NOT NULL UNIQUE, mime text NOT NULL,
   size_bytes bigint NOT NULL CHECK (size_bytes BETWEEN 1 AND 26214400), sha256 bytea,
   scan_status text NOT NULL DEFAULT 'pending' CHECK (scan_status IN ('pending','clean','infected')),
   CHECK (scan_status <> 'clean' OR sha256 IS NOT NULL)"""
@@ -62,6 +64,15 @@ BEGIN
   RETURN NEW;
 END $$
 --;
+CREATE FUNCTION fn_document_plant() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = NEW.document_id AND d.company_id = NEW.company_id
+      AND (d.plant_id IS NULL OR d.plant_id = NEW.plant_id)) THEN
+    RAISE EXCEPTION 'the document belongs to another plant' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END $$
+--;
 CREATE FUNCTION fn_document_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_user <> 'app_user' THEN RETURN NEW; END IF;
@@ -89,7 +100,7 @@ def _documents() -> None:
         "documents",
         f"""owner_type text NOT NULL
           CHECK (owner_type IN ('policy','claim','company','incident','template','sync_run')),
-        owner_id uuid NOT NULL, category_id uuid, {FILE},
+        owner_id uuid NOT NULL, category_id uuid, file_name text NOT NULL, {FILE},
         source text NOT NULL DEFAULT 'upload' CHECK (source IN ('upload','generated','email')),
         version integer NOT NULL DEFAULT 1 CHECK (version > 0), replaces_document_id uuid,
         expiry_date date, uploaded_by uuid,
@@ -145,9 +156,12 @@ def _templates() -> None:
     platform_table(
         "template_versions",
         f"""template_id uuid NOT NULL, version_no integer NOT NULL CHECK (version_no > 0), {FILE},
+        -- A neutral name built from the version: free text could name the submitter.
+        file_name text NOT NULL CHECK (
+          file_name ~ ('^template-v' || version_no || '[.](pdf|docx|xlsx|png|jpg)$')),
         status text NOT NULL DEFAULT 'pending'
           CHECK (status IN ('pending','approved','rejected','archived')),
-        review_note text, reviewed_by uuid REFERENCES users (id), reviewed_at timestamptz,
+        reviewed_by uuid REFERENCES users (id), reviewed_at timestamptz,
         UNIQUE (id, template_id), UNIQUE (template_id, version_no),
         CHECK (starts_with(s3_key, 'shared/templates/')),
         CHECK (status <> 'approved' OR (scan_status = 'clean' AND reviewed_by IS NOT NULL
@@ -216,7 +230,7 @@ def downgrade() -> None:
     run("ALTER TABLE companies DROP COLUMN logo_document_id")
     drop("company_checklist_overrides", "template_submissions", "template_versions", "templates")
     drop("documents")
-    run("DROP FUNCTION fn_document_guard()\n--;\nDROP FUNCTION fn_check_ref()")
+    drop_functions("fn_document_plant()", "fn_document_guard()", "fn_check_ref()")
     run("""
 DROP INDEX ix_premium_instalments_receipt
 --;

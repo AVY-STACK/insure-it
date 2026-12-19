@@ -190,7 +190,7 @@ async def test_list_is_paginated_and_filters(
     seen: list[str] = []
     cursor: str | None = None
     while True:
-        params = {"limit": 3, **({"cursor": cursor} if cursor else {})}
+        params: dict[str, str | int] = {"limit": 3, **({"cursor": cursor} if cursor else {})}
         page = (await client.get("/api/v1/users", params=params, headers=admin.headers())).json()
         seen += [u["id"] for u in page["items"]]
         cursor = page["next_cursor"]
@@ -404,7 +404,7 @@ async def test_group_and_platform_users(client: httpx.AsyncClient, seed: Seeder,
     page = await client.get("/api/v1/group/users", headers=ga.headers())
     assert all(u["tier"] == "group" for u in page.json()["items"])
     assert (await client.get("/api/v1/users", headers=pa.headers())).status_code == 400  # no company chosen
-    assert (await client.get("/api/v1/users", headers=ga.headers(str(uuid4())))).status_code == 404
+    assert (await client.get("/api/v1/users", headers=ga.headers(uuid4()))).status_code == 404
 
 
 async def test_group_admin_acts_on_a_chosen_company_only_inside_its_group(

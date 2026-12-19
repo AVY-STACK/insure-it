@@ -1,6 +1,6 @@
 # Insure-IT data model
 
-Generated from the migrated database at revision 0009. Owner: Vikram Rao, Principal Solution Architect.
+Generated from the migrated database at revision 0010. Owner: Vikram Rao, Principal Solution Architect.
 
 ## Reading the diagrams
 
@@ -27,11 +27,20 @@ Generated from the migrated database at revision 0009. Owner: Vikram Rao, Princi
 | `idempotency_keys` | The person only | The person |
 | `failed_signins`, `number_counters` | `failed_signins`: the account's tier. `number_counters`: nobody | Database functions only |
 
+## Writes that need admin rights
+
+`users`, `invites`, `roles`, `role_permissions`, `user_roles`, `user_plants` and `support_grants` need `app.is_admin` in
+the context. Without it a person reaches only their own `users` row, through the rules of `fn_user_guard`, and their own links.
+Audit rows are read by company admins without a plant limit, by the group, and by the platform.
+
+`password_hash`, `totp_secret_enc`, `code_hash`, `token_hash` and `otp_hash` can be written but not selected. Functions check them.
+
 ## Links without a foreign key
 
 `documents`, `reminders` and `generated_pdfs` can belong to several kinds of record, named by a type and an ID.
 The trigger `fn_check_ref` refuses an ID outside the same company and copies the parent's plant.
 `consent_records` is checked the same way by `fn_consent_guard`.
+A document attached to a claim, email, link or PDF must be company-wide or of the same plant (`fn_document_plant`).
 
 ## Tenancy roots, support grants, audit log and data keys (migration 0001)
 
@@ -122,7 +131,7 @@ erDiagram
   recovery_codes {
     uuid id PK
     uuid user_id FK
-    text code_hash
+    bytea code_hash
     timestamptz used_at
   }
   refresh_tokens {
@@ -494,7 +503,6 @@ erDiagram
     bytea sha256
     text scan_status
     text status
-    text review_note
     uuid reviewed_by FK
     timestamptz reviewed_at
   }
@@ -607,6 +615,7 @@ erDiagram
     bytea name_enc
     bytea email_enc
     bytea phone_enc
+    timestamptz anonymised_at
   }
   claim_status_history {
     uuid id PK

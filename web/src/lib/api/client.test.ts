@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, mockApi, storageDump } from '@/test/utils';
 import { apiRequest, refreshSession, resetClientForTests, setActiveCompanyId } from './client';
 import { ApiError } from './problem';
@@ -98,7 +98,7 @@ describe('api client', () => {
             status: 422,
             detail: 'Fix the highlighted fields.',
             code: 'validation_error',
-            errors: [{ field: 'policy_no', message: 'Already exists' }],
+            errors: [{ loc: ['body', 'policy_no'], type: 'value_error' }],
           },
           422,
           { 'x-request-id': 'req-9' },
@@ -113,7 +113,7 @@ describe('api client', () => {
       title: 'Validation failed',
       code: 'validation_error',
       requestId: 'req-9',
-      fieldErrors: [{ field: 'policy_no', message: 'Already exists' }],
+      fieldErrors: [{ loc: ['body', 'policy_no'], type: 'value_error' }],
     });
   });
 
@@ -152,5 +152,16 @@ describe('api client', () => {
     await refreshSession();
     Reflect.deleteProperty(navigator, 'locks');
     expect(requested).toEqual(['insureit-refresh']);
+  });
+});
+
+describe('API base URL', () => {
+  it('is same-origin by default and honours VITE_API_BASE_URL without a trailing slash', async () => {
+    vi.resetModules();
+    expect((await import('./endpoints')).API_BASE).toBe('/api/v1');
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test/');
+    vi.resetModules();
+    expect((await import('./endpoints')).API_BASE).toBe('https://api.example.test/api/v1');
+    vi.unstubAllEnvs();
   });
 });

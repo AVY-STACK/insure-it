@@ -83,3 +83,13 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   const p = istParts(date);
   return `${p.day ?? ''} ${p.month ?? ''} ${p.year ?? ''}, ${p.hour ?? ''}:${p.minute ?? ''} ${(p.dayPeriod ?? '').toLowerCase()} IST`;
 }
+
+/** Today's calendar date in India, as YYYY-MM-DD. */
+export function todayIst(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: IST }).format(now);
+}
+
+/** A <input type="datetime-local"> value (read as India time) to an ISO instant. */
+export function istLocalToIso(local: string): string {
+  return new Date(`${local}:00+05:30`).toISOString();
+}

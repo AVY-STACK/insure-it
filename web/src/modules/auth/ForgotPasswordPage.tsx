@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/Button';
 import { PageHeading } from '@/components/PageHeading';
+import { focusFirstInvalid } from '@/lib/forms';
 import { AuthLayout } from './AuthLayout';
 import { authApi } from './authApi';
 import { IdentityFields } from './IdentityFields';
@@ -17,22 +18,28 @@ export function ForgotPasswordPage() {
   const form = useForm<ForgotValues>({
     resolver: zodResolver(forgotSchema),
     defaultValues: { tier: 'company', alias: '', email: '' },
+    shouldFocusError: false,
   });
 
-  const onSubmit = form.handleSubmit(async (values) => {
-    setError(null);
-    try {
-      await authApi.forgotPassword({
-        tier: values.tier,
-        alias: values.tier === 'platform' ? undefined : values.alias,
-        email: values.email,
-      });
-      setSent(true);
-    } catch (e) {
-      // Only rate limits and network faults are shown: anything else would reveal account state.
-      setError(signInMessage(e, 'Something went wrong. Try again in a moment.'));
-    }
-  });
+  const onSubmit = form.handleSubmit(
+    async (values) => {
+      setError(null);
+      try {
+        await authApi.forgotPassword({
+          tier: values.tier,
+          alias: values.tier === 'platform' ? undefined : values.alias,
+          email: values.email,
+        });
+        setSent(true);
+      } catch (e) {
+        // Only rate limits and network faults are shown: anything else would reveal account state.
+        setError(signInMessage(e, 'Something went wrong. Try again in a moment.'));
+      }
+    },
+    (errors) => {
+      focusFirstInvalid(errors, ['tier', 'alias', 'email'], form.setFocus);
+    },
+  );
 
   return (
     <AuthLayout>

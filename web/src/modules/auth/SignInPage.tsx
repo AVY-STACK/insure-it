@@ -14,6 +14,7 @@ import { codeSchema, recoverySchema, signInSchema } from './schemas';
 import type { SignInValues } from './schemas';
 import { signInMessage } from './signInErrors';
 import { HOME_BY_TIER } from '@/app/routes';
+import { focusFirstInvalid } from '@/lib/forms';
 
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
@@ -34,28 +35,33 @@ function CredentialsStep({ notice }: { notice: string | null }) {
   const form = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: { tier: 'company', alias: '', email: '', password: '' },
-    shouldFocusError: true,
+    shouldFocusError: false,
   });
-  const { register, handleSubmit, setValue, formState } = form;
+  const { register, handleSubmit, setValue, setFocus, formState } = form;
 
-  const onSubmit = handleSubmit(async (values) => {
-    setError(null);
-    try {
-      const result = await authApi.signIn({
-        tier: values.tier,
-        alias: values.tier === 'platform' ? undefined : values.alias,
-        email: values.email,
-        password: values.password,
-      });
-      setValue('password', '');
-      setChallenge({ token: result.challenge_token, kind: result.next });
-      if (result.next === 'mfa_setup') void navigate('/mfa-setup', { replace: true });
-      if (result.next === 'password_change') void navigate('/reset-password', { replace: true });
-    } catch (e) {
-      setValue('password', '');
-      setError(signInMessage(e));
-    }
-  });
+  const onSubmit = handleSubmit(
+    async (values) => {
+      setError(null);
+      try {
+        const result = await authApi.signIn({
+          tier: values.tier,
+          alias: values.tier === 'platform' ? undefined : values.alias,
+          email: values.email,
+          password: values.password,
+        });
+        setValue('password', '');
+        setChallenge({ token: result.challenge_token, kind: result.next });
+        if (result.next === 'mfa_setup') void navigate('/mfa-setup', { replace: true });
+        if (result.next === 'password_change') void navigate('/reset-password', { replace: true });
+      } catch (e) {
+        setValue('password', '');
+        setError(signInMessage(e));
+      }
+    },
+    (errors) => {
+      focusFirstInvalid(errors, ['tier', 'alias', 'email', 'password'], setFocus);
+    },
+  );
 
   return (
     <>

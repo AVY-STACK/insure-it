@@ -1,8 +1,11 @@
 /**
- * Every API path the SPA calls. ASSUMED until the backend lands and docs/openapi.json exists:
- * check each entry against the generated schema, then delete this note.
+ * Every API path the SPA calls, checked against docs/openapi.json.
+ *
+ * Same origin by default (the Vite dev proxy, the e2e preview proxy and CloudFront all forward
+ * /api). When the API lives on its own host (Compose, Terraform), set VITE_API_BASE_URL to that
+ * origin at build time. No trailing slash.
  */
-export const API_BASE = '/api/v1';
+export const API_BASE = `${(import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')}/api/v1`;
 
 export const endpoints = {
   auth: {
@@ -19,6 +22,8 @@ export const endpoints = {
     inviteAccept: '/auth/invite/accept',
   },
   me: '/me',
+  privacy: '/me/privacy',
+  privacyWithdraw: '/me/privacy/withdraw',
   mePreferences: '/me/preferences',
   groupCompanies: '/group/companies',
   supportSessionLeave: '/support-sessions/current/leave',

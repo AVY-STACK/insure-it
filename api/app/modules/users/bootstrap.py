@@ -31,7 +31,7 @@ async def create_platform_admin(name: str, email: str, mailer: MailSender) -> UU
         raise Problem(422, "invalid_data", "That is not a valid e-mail address.") from exc
     token = new_refresh_token()
     user_id = uuid4()
-    ctx = TenantContext(user_id=None, tier="platform")
+    ctx = TenantContext(user_id=None, tier="platform", is_admin=True)
     async with tenant_session(ctx) as session:
         if (
             await session.execute(

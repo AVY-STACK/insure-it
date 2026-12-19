@@ -10,6 +10,8 @@ export interface RequestOptions {
   /** false for sign-in, refresh and other calls made before a session exists. */
   auth?: boolean;
   idempotencyKey?: string;
+  /** What the caller can take back. Downloads use it; everything else is JSON. */
+  accept?: string;
 }
 
 let activeCompanyId: string | null = null;
@@ -36,7 +38,9 @@ async function send(
   key: string | undefined,
 ): Promise<Response> {
   const method = opts.method ?? 'GET';
-  const headers = new Headers({ Accept: 'application/json, application/problem+json' });
+  const headers = new Headers({
+    Accept: opts.accept ?? 'application/json, application/problem+json',
+  });
   if (opts.body !== undefined) headers.set('Content-Type', 'application/json');
   if (key) headers.set(IDEMPOTENCY_HEADER, key);
   const token = tokenStore.get();
@@ -88,10 +92,7 @@ export function refreshSession(): Promise<string | null> {
   return refreshInFlight;
 }
 
-export async function apiRequest<T = undefined>(
-  path: string,
-  opts: RequestOptions = {},
-): Promise<T> {
+async function apiRaw(path: string, opts: RequestOptions = {}): Promise<Response> {
   const method = opts.method ?? 'GET';
   const key = MUTATING.has(method) ? (opts.idempotencyKey ?? crypto.randomUUID()) : undefined;
   let res = await send(path, opts, key);
@@ -107,8 +108,36 @@ export async function apiRequest<T = undefined>(
   }
 
   if (!res.ok) throw await problemFromResponse(res);
+  return res;
+}
+
+export async function apiRequest<T = undefined>(
+  path: string,
+  opts: RequestOptions = {},
+): Promise<T> {
+  const res = await apiRaw(path, opts);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** Fetches a file with the in-memory token and hands it to the browser as a download. */
+export async function apiDownload(
+  path: string,
+  query: RequestOptions['query'],
+  fallbackName: string,
+): Promise<void> {
+  const res = await apiRaw(path, {
+    query,
+    accept: '*/*',
+  });
+  const blob = await res.blob();
+  const named = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = named ?? fallbackName;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 /** Only for tests. */

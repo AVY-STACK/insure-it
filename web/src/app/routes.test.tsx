@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accountRoutes,
   companyRoutes,
+  groupExtraRoutes,
   groupRoutes,
   platformRoutes,
   publicRoutes,
@@ -63,6 +64,7 @@ describe('route table (spec section 12)', () => {
 
   it('covers the group screens and all twelve platform screens', () => {
     expect(groupRoutes.map((r) => r.id)).toEqual(['G1', 'G2', 'G3']);
+    expect(groupExtraRoutes.map((r) => r.id)).toEqual(['G1b', 'G2b', 'G3a', 'G3b']);
     expect(platformRoutes.map((r) => r.id)).toEqual([
       'A1',
       'A2',
@@ -84,8 +86,12 @@ describe('route table (spec section 12)', () => {
     expect(platformRoutes.every((r) => r.path.startsWith('/platform'))).toBe(true);
   });
 
-  it('marks only the auth screens as built', () => {
+  it('marks only screens that have a page as built, and keeps the rest honest', () => {
     const built = all.filter((r) => r.built).map((r) => r.id);
-    expect(built).toEqual(['P1', 'P2', 'P3a', 'P3b', 'P4']);
+    expect(built.slice(0, 5)).toEqual(['P1', 'P2', 'P3a', 'P3b', 'P4']);
+    expect(built).toContain('C13a');
+    expect(built).toContain('A12');
+    expect(all.find((r) => r.id === 'C1')?.built).toBeFalsy();
+    expect(all.find((r) => r.id === 'A5')?.built).toBeFalsy();
   });
 });
