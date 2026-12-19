@@ -785,3 +785,36 @@ async def test_swap_after_the_head_serves_the_scanned_version(
     listed = boto3.client("s3", endpoint_url=stack.storage._s.s3_endpoint_url, region_name="ap-south-1")
     left = listed.list_object_versions(Bucket=BUCKET, Prefix="quarantine/" + quarantine)
     assert not left.get("Versions") and not left.get("DeleteMarkers")  # the swapped copy is gone too
+
+
+async def test_claim_documents_need_a_claims_permission(
+    client: httpx.AsyncClient, seed: Seeder, su: asyncpg.Connection
+) -> None:
+    """Security re-check: policies.view alone never opens claim files."""
+    org = await seed.org()
+    reporter = await seed.user("company", org, admin=False, permissions=("policies.view", "incidents.report"))
+    handler = await seed.user("company", org, admin=False, permissions=("policies.view", "claims.work"))
+    await su.execute(
+        "SET session_replication_role = replica"
+    )  # claims are not built yet: skip the owner check
+    doc = await su.fetchval(
+        "INSERT INTO documents(group_id,company_id,owner_type,owner_id,file_name,s3_key,mime,size_bytes,"
+        "sha256,version,scan_status) VALUES($1,$2,'claim',$3,'c.pdf',$4,'application/pdf',10,$5,1,'clean')"
+        " RETURNING id",
+        org.group, org.company, uuid4(), f"g/{org.group}/c/{org.company}/claim/{uuid4()}", b"\0" * 32,
+    )  # fmt: skip
+    await su.execute("SET session_replication_role = DEFAULT")
+    h = {"X-Company-Id": str(org.company)}
+    denied = await client.get(f"/api/v1/documents/{doc}", headers={**reporter.headers(), **h})
+    assert denied.status_code == 404
+    listed = await client.get("/api/v1/documents", headers={**reporter.headers(), **h})
+    assert listed.status_code == 200 and listed.json()["items"] == []
+    allowed = await client.get(f"/api/v1/documents/{doc}", headers={**handler.headers(), **h})
+    assert allowed.status_code == 200
+
+
+def test_pdf_name_escapes_do_not_hide_javascript() -> None:
+    from app.modules.documents.content import Rejected, check_content
+
+    with pytest.raises(Rejected):
+        check_content("pdf", b"%PDF-1.7\n1 0 obj << /S /Java#53cript /JS (x) >> endobj")

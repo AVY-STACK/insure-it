@@ -621,6 +621,14 @@ async def test_finance_records_a_payment_and_the_coordinator_cannot(
         w.org.group, w.org.company, UUID(p["id"]), b"\0" * 32,
         f"quarantine/g/{w.org.group}/c/{w.org.company}/policy/{uuid4()}",
     )  # fmt: skip
+    pending = await client.post(
+        url, json={**body, "receipt_document_id": str(doc)}, headers=w.finance.headers()
+    )
+    assert pending.status_code == 422  # a file that is not yet scanned clean cannot be a receipt
+    await su.execute(
+        "UPDATE documents SET scan_status = 'clean', s3_key = $2 WHERE id = $1",
+        doc, f"g/{w.org.group}/c/{w.org.company}/policy/{uuid4()}",
+    )  # fmt: skip
     r = await client.post(url, json={**body, "receipt_document_id": str(doc)}, headers=w.finance.headers())
     assert r.status_code == 200, r.text
     assert (r.json()["paid_on"], r.json()["payment_ref"], r.json()["receipt_document_id"]) == (

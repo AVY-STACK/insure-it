@@ -99,8 +99,26 @@ async def test_denied_attempts_do_not_extend_the_wait(limiter: RateLimiter) -> N
 async def test_forgot_password_does_not_use_up_sign_in_allowance(limiter: RateLimiter) -> None:
     scope, email = ident()
     ip = "203.0.113.70"
-    for _ in range(5):
-        assert (await limiter.reserve_forgot(scope, email, ip, now=NOW)).allowed
-    assert not (await limiter.reserve_forgot(scope, email, ip, now=NOW)).allowed
+    for _ in range(20):
+        assert (await limiter.reserve_forgot(ip, now=NOW)).allowed
+    assert not (await limiter.reserve_forgot(ip, now=NOW)).allowed
     for i in range(5):  # the owner can still sign in with all five free attempts
         assert (await limiter.reserve_signin(scope, email, ip, now=NOW + timedelta(seconds=i))).allowed
+
+
+async def test_many_addresses_cannot_lock_an_account_out(limiter: RateLimiter) -> None:
+    """A botnet failing against one account from many addresses never blocks the owner's own address."""
+    scope, email = ident()
+    for n in range(40):
+        ip = f"203.0.113.{n + 100}"
+        for _ in range(6):
+            await limiter.reserve_signin(scope, email, ip, now=NOW)
+            await limiter.signin_failed(scope, email, ip, now=NOW)
+    assert (await limiter.reserve_signin(scope, email, "198.51.100.5", now=NOW)).allowed
+
+
+async def test_forgot_mail_cap_is_per_account_and_silent(limiter: RateLimiter) -> None:
+    scope, email = ident()
+    sent = [await limiter.forgot_mail_allowed(scope, email, now=NOW) for _ in range(7)]
+    assert sent == [True] * 5 + [False] * 2
+    assert await limiter.forgot_mail_allowed(scope, email, now=NOW + timedelta(hours=1, seconds=1))

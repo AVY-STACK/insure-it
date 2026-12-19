@@ -583,6 +583,11 @@ async def test_invite_flow_single_use_and_expiry(
     assert weak.status_code == 422
     ok = await client.post(f"{API}/invite/accept", json={"token": token, "password": PASSWORD})
     assert ok.status_code == 200 and ok.json()["challenge_token"]
+    # a session from before the invite (for instance a stolen cookie) never comes back
+    assert (
+        await su.fetchval("SELECT count(*) FROM refresh_tokens WHERE user_id=$1 AND revoked_at IS NULL", p.id)
+        == 0
+    )
     again = await client.post(
         f"{API}/invite/accept", json={"token": token, "password": "Second-Passphrase-8-Z"}
     )
@@ -648,7 +653,7 @@ async def test_an_attacker_cannot_lock_the_owner_out_through_the_api(
 
 
 async def test_forgot_password_does_not_use_up_sign_in_allowance(
-    client: httpx.AsyncClient, seed: Seeder, su: asyncpg.Connection
+    client: httpx.AsyncClient, seed: Seeder, su: asyncpg.Connection, mailer: RecordingMailSender
 ) -> None:
     p = await seed.user("company", await seed.org())
     alias = await alias_of(su, p)
@@ -657,11 +662,12 @@ async def test_forgot_password_does_not_use_up_sign_in_allowance(
             f"{API}/password/forgot", json={"tier": "company", "alias": alias, "email": p.email}
         )
         assert r.status_code == 202
-    assert (
-        await client.post(
-            f"{API}/password/forgot", json={"tier": "company", "alias": alias, "email": p.email}
-        )
-    ).status_code == 429
+    # the sixth asker gets the same answer but no mail: the cap is silent and cannot lock the owner out
+    sixth = await client.post(
+        f"{API}/password/forgot", json={"tier": "company", "alias": alias, "email": p.email}
+    )
+    assert sixth.status_code == 202
+    assert len([m for m in mailer.sent if m.kind == "password_reset"]) == 5
     for _ in range(4):
         assert (
             await client.post(f"{API}/sign-in", json={**body(p, alias=alias), "password": "wrong"})

@@ -613,7 +613,7 @@ async def record_payment(
         doc = await rc.session.execute(
             text(
                 "SELECT 1 FROM documents WHERE id = :d AND owner_type = 'policy' AND owner_id = :p"
-                " AND deleted_at IS NULL"
+                " AND scan_status = 'clean' AND deleted_at IS NULL"
             ),
             {"d": body.receipt_document_id, "p": policy_id},
         )

@@ -23,7 +23,7 @@ class DocumentFileReader:
             await rc.session.execute(
                 text(
                     "SELECT s3_key, file_name, size_bytes, scan_status FROM documents"
-                    " WHERE id = :i AND deleted_at IS NULL"
+                    " WHERE id = :i AND owner_type IN ('company', 'sync_run') AND deleted_at IS NULL"
                 ),
                 {"i": document_id},
             )

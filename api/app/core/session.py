@@ -298,7 +298,9 @@ class Guard:
         key = parse_key(request.headers.get("idempotency-key"))
         if key is None:
             return
-        fp = fingerprint(request.method, request.url.path, await request.body())
+        # The same key must mean the same request: path, query and the company the call is made for all count.
+        target = f"{request.url.path}?{request.url.query}#{request.headers.get('x-company-id', '')}"
+        fp = fingerprint(request.method, target, await request.body())
         try:
             replay = await PgIdempotencyStore(rc.session).claim(rc.principal.user_id, key, fp)
         except KeyReused as exc:

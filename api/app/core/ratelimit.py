@@ -153,15 +153,15 @@ class RateLimiter:
         )
 
     # ---- reserve-before-check API (findings 9) -------------------------------------------------------
-    # Three counters per sign-in: a backoff per (account, IP) pair, so an attacker's failures never slow the
-    # real owner on another address; and two loose fixed-window caps, per account and per IP, that only stop
-    # floods (a shared office stays well below them). The attempt is counted atomically BEFORE the password
-    # is checked, so parallel guesses cannot all slip through a check-then-act gap. A correct sign-in clears
-    # only the pair counter. Forgot-password has its own counters and never uses sign-in allowance.
+    # Two counters per sign-in: a backoff per (account, IP) pair, so an attacker's failures never slow the
+    # real owner on another address; and a loose fixed-window cap per IP that only stops floods (a shared
+    # office stays well below it). There is deliberately no per-account cap: it would let a botnet lock the
+    # real owner out (decision: security re-check, Dec 2026). The attempt is counted atomically BEFORE the
+    # password is checked, so parallel guesses cannot all slip through a check-then-act gap. A correct
+    # sign-in clears only the pair counter. Forgot-password has its own counters, never the sign-in ones.
 
     PAIR_FREE = 5
     IP_WINDOW = (timedelta(minutes=10), 300)
-    ACCOUNT_WINDOW = (timedelta(minutes=15), 100)
     FORGOT_IP = (timedelta(minutes=10), 20)
     FORGOT_ACCOUNT = (timedelta(hours=1), 5)
 
@@ -188,7 +188,6 @@ class RateLimiter:
                 base=self._base,
                 cap=self._cap,
             ),
-            self._window("accw", who, self.ACCOUNT_WINDOW, at, None),
             self._window("ipw", ip or "unknown", self.IP_WINDOW, at, None),
         ]
 
@@ -218,16 +217,22 @@ class RateLimiter:
             [self._window("rst", ip or "unknown", self.FORGOT_IP, at, None, counted=True)], at
         )
 
-    async def reserve_forgot(
-        self, scope: str, email: str, ip: str | None, *, now: datetime | None = None
-    ) -> Decision:
+    async def reserve_forgot(self, ip: str | None, *, now: datetime | None = None) -> Decision:
+        """Per address only: an attacker must never be able to use up the owner's allowance."""
+        at = now or datetime.now(UTC)
+        return await self._store.reserve(
+            [self._window("fgti", ip or "unknown", self.FORGOT_IP, at, None, counted=True)], at
+        )
+
+    async def forgot_mail_allowed(self, scope: str, email: str, *, now: datetime | None = None) -> bool:
+        """Cap on mails per account. Exceeding it skips the mail with the same reply, never a 429, so the
+        cap can neither be seen from outside nor used to keep the owner from asking."""
         at = now or datetime.now(UTC)
         who = f"{scope.upper()}|{email.strip().lower()}"
-        rules = [
-            self._window("fgta", who, self.FORGOT_ACCOUNT, at, None, counted=True),
-            self._window("fgti", ip or "unknown", self.FORGOT_IP, at, None, counted=True),
-        ]
-        return await self._store.reserve(rules, at)
+        decision = await self._store.reserve(
+            [self._window("fgta", who, self.FORGOT_ACCOUNT, at, None, counted=True)], at
+        )
+        return decision.allowed
 
 
 def enforce(decision: Decision) -> None:

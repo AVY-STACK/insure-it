@@ -476,7 +476,7 @@ async def forgot_password(
     """Always the same answer. Counts every call, so the counter says nothing about the account."""
     a = "" if tier == "platform" else (alias or "").strip().upper()
     email = email_in.strip().lower()
-    enforce(await limiter.reserve_forgot(a or "platform", email, client.ip))  # never touches sign-in counters
+    enforce(await limiter.reserve_forgot(client.ip))  # never touches sign-in counters
     async with tenant_session(_ANON) as s:
         found = (
             await s.execute(
@@ -485,6 +485,8 @@ async def forgot_password(
         ).one_or_none()
     if found is None or found.status != "active":
         return
+    if not await limiter.forgot_mail_allowed(a or "platform", email):
+        return  # same reply, no mail: spamming an address cannot block its owner from asking later
     ctx = _ctx(found.user_id, tier, found.group_id, found.company_id, client)
     async with tenant_session(ctx) as s:
         token = await _issue_link(s, found.user_id, "password_reset", timedelta(minutes=RESET_MINUTES))
@@ -554,6 +556,10 @@ async def accept_invite(token: str, password: str, client: ClientInfo) -> str:
                 " WHERE id = :u AND status IN ('invited', 'active')"
             ),
             {"p": hash_password(password), "u": link.user_id},
+        )
+        await s.execute(  # sessions from before the invite never come back
+            text("UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = :u AND revoked_at IS NULL"),
+            {"u": link.user_id},
         )
         await write_audit(s, ctx, action="auth.invite_accepted", entity_type="users", entity_id=link.user_id)
     return issue_token(user_id=link.user_id, session_id=uuid4(), typ="mfa_pending")

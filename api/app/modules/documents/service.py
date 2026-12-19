@@ -95,6 +95,11 @@ async def start_upload(rc: RequestContext, storage: Storage, body: UploadRequest
     elif body.expiry_date is not None:
         raise Problem(422, "expiry_not_tracked", "Choose a category that tracks an expiry date.")
     if body.replaces_document_id is not None:
+        # Lock the version being replaced first, so two uploads cannot both become the next version.
+        await rc.session.execute(
+            text("SELECT 1 FROM documents WHERE id = :i AND deleted_at IS NULL FOR UPDATE"),
+            {"i": body.replaces_document_id},
+        )
         prior = (
             await rc.session.execute(
                 text(
@@ -161,6 +166,27 @@ async def complete_upload(rc: RequestContext, storage: Storage, queue: JobQueue,
     return doc
 
 
+# Who may read a document depends on what it is attached to. Having one kind of access never opens another:
+# a plant reporter (policies.view) cannot read claim files, for instance.
+READ_PERMISSIONS: dict[str, frozenset[str]] = {
+    "policy": frozenset({"policies.view"}),
+    "company": frozenset({"policies.view"}),
+    "claim": frozenset(
+        {"claims.work", "claims.email", "claims.approve_submission", "claims.confirm_settlement"}
+    ),
+    "incident": frozenset({"incidents.report", "incidents.review"}),
+    "template": frozenset({"data.upload"}),
+    "sync_run": frozenset({"data.upload"}),
+}
+
+
+def readable_owner_types(rc: RequestContext) -> list[str]:
+    if rc.principal.tier == "platform":
+        return list(READ_PERMISSIONS)
+    have = set(rc.principal.permissions)
+    return [kind for kind, needed in READ_PERMISSIONS.items() if needed & have]
+
+
 async def get(rc: RequestContext, doc_id: UUID) -> DocumentOut:
     row = (
         await rc.session.execute(
@@ -168,7 +194,7 @@ async def get(rc: RequestContext, doc_id: UUID) -> DocumentOut:
             {"i": doc_id},
         )
     ).first()
-    if row is None:
+    if row is None or row.owner_type not in readable_owner_types(rc):
         raise not_found()
     return _out(row)
 
@@ -178,7 +204,8 @@ async def list_documents(
     category_id: UUID | None, expiring_before: date | None, all_versions: bool,
 ) -> DocumentPage:  # fmt: skip
     where = (
-        " AND (CAST(:ot AS text) IS NULL OR d.owner_type = :ot)"  # noqa: S608  # nosec B608
+        " AND d.owner_type = ANY(CAST(:allowed AS text[]))"  # noqa: S608  # nosec B608
+        " AND (CAST(:ot AS text) IS NULL OR d.owner_type = :ot)"
         " AND (CAST(:oi AS uuid) IS NULL OR d.owner_id = :oi)"
         " AND (CAST(:cat AS uuid) IS NULL OR d.category_id = :cat)"
         " AND (CAST(:exp AS date) IS NULL OR d.expiry_date <= :exp)"
@@ -188,8 +215,8 @@ async def list_documents(
     rows = (
         await rc.session.execute(
             text(f"SELECT {_COLS} FROM documents d WHERE d.deleted_at IS NULL" + where + _PAGE.format(c="d")),  # noqa: S608  # nosec B608
-            {"ot": owner_type, "oi": owner_id, "cat": category_id, "exp": expiring_before,
-             **page_args(cursor, limit)},
+            {"allowed": readable_owner_types(rc), "ot": owner_type, "oi": owner_id, "cat": category_id,
+             "exp": expiring_before, **page_args(cursor, limit)},
         )
     ).all()  # fmt: skip
     page = make_page(rows, limit, lambda r: (r.created_at, r.id))
@@ -238,7 +265,7 @@ async def download_url(rc: RequestContext, storage: Storage, doc_id: UUID) -> Do
     row = (
         await rc.session.execute(
             text(
-                "SELECT s3_key, file_name, mime, scan_status FROM documents"
+                "SELECT s3_key, file_name, mime, scan_status, owner_type FROM documents"
                 " WHERE id = :i AND deleted_at IS NULL"
             ),
             {"i": doc_id},
@@ -246,7 +273,7 @@ async def download_url(rc: RequestContext, storage: Storage, doc_id: UUID) -> Do
     ).first()
     if row is None:
         raise not_found()
-    if rc.principal.tier != "platform" and "policies.view" not in rc.principal.permissions:
+    if row.owner_type not in readable_owner_types(rc):
         raise forbidden()
     if row.scan_status == "pending":
         raise Problem(409, "scan_pending", "The file is still being checked.")

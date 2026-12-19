@@ -86,12 +86,16 @@ def _zip_office(data: bytes, required: str) -> None:
             raise Rejected("remote_template")
 
 
+_NAME_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
+
+
 def check_content(ext: str, data: bytes) -> None:
     """Raise Rejected unless `data` is really what `ext` says."""
     if ext == "pdf":
         if b"%PDF-" not in data[:1024]:
             raise Rejected("not_pdf")
-        if any(token in data for token in (b"/JavaScript", b"/Launch", b"/JS ", b"/JS(", b"/JS/")):
+        plain = _NAME_ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), data)  # /Java#53cript is /JavaScript
+        if any(token in plain for token in (b"/JavaScript", b"/Launch", b"/JS ", b"/JS(", b"/JS/")):
             raise Rejected("pdf_active_content")
     elif ext == "png":
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
