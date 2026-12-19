@@ -196,6 +196,7 @@ NOT_USUAL = {
     "recovery_codes": {READ, INSERT, UPDATE, DEFINER_READ, DEFINER_USE},
     "subscriptions": {READ, INSERT, UPDATE, DEFINER_READ},
     "claims": {READ, INSERT, UPDATE, DEFINER_READ},
+    "documents": {READ, INSERT, UPDATE, DEFINER_READ},
     "secure_links": {READ, INSERT, UPDATE, DEFINER_ALL},
     "failed_signins": {READ, DEFINER_ALL},
     "claim_status_history": {READ, INSERT},

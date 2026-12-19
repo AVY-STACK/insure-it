@@ -10,7 +10,6 @@ from sqlalchemy.exc import DBAPIError
 from app.core.context import TenantContext
 from app.core.db import tenant_session
 from app.core.idempotency import KeyReused, StoredResponse
-from app.core.ratelimit import RateLimiter
 from app.core.stores import PgIdempotencyStore, PgRateLimitStore, purge_ephemeral
 
 NOW = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
@@ -24,10 +23,8 @@ async def test_counter_is_shared_by_separate_connections() -> None:
     await asyncio.gather(*(s.record_failure(key, NOW, DAY) for s in (a, b) * 5))
     row = await a.get(key)
     assert row is not None and row.failures == 10 and row.last_failure_at == NOW
-    limiter = RateLimiter(b)
-    assert not (await limiter.check(key, now=NOW)).allowed
     await a.reset(key)
-    assert (await limiter.check(key, now=NOW)).allowed
+    assert (await b.get(key)) is not None and (await b.get(key)).failures == 0  # type: ignore[union-attr]
 
 
 async def test_counter_decays_after_the_window() -> None:

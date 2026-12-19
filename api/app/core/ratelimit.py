@@ -131,20 +131,9 @@ def _key(kind: str, value: str, settings: Settings | None) -> str:
     return f"{kind}:" + hmac.new(secret, f"rl:{kind}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
-def ip_key(ip: str | None, *, settings: Settings | None = None) -> str:
-    return _key("ip", ip or "unknown", settings)
-
-
-def account_key(scope: str, identifier: str, *, settings: Settings | None = None) -> str:
-    """`scope` is the company or group alias (or "platform"); `identifier` is the e-mail address."""
-    return _key("acct", f"{scope.upper()}|{identifier.strip().lower()}", settings)
-
-
 class RateLimiter:
-    """Delay after failure n is base * 2**(n - free_attempts), capped. It never becomes a lockout: the
-    cap bounds the wait, and the count decays after a quiet period. A correct password inside the delay
-    is also refused, otherwise the delay would not slow guessing. Count TOTP and recovery-code failures
-    on the account key too."""
+    """Backoff, never a lockout: the cap bounds every wait and counts decay after a quiet period. A correct
+    password inside a delay is also refused, otherwise the delay would not slow guessing."""
 
     def __init__(
         self,
@@ -162,36 +151,6 @@ class RateLimiter:
             cap_seconds,
             decay,
         )
-
-    def delay_for(self, failures: int) -> int:
-        if failures <= self._free:
-            return 0
-        return min(self._cap, self._base * 2 ** min(failures - self._free - 1, 30))
-
-    async def check(self, *keys: str, now: datetime | None = None) -> Decision:
-        """Allowed only if every key is outside its delay. Returns the longest remaining wait."""
-        at = now or datetime.now(UTC)
-        wait = 0
-        for key in keys:
-            row = await self._store.get(key)
-            if row is None or row.last_failure_at < at - self._decay:
-                continue
-            remaining = (
-                row.last_failure_at + timedelta(seconds=self.delay_for(row.failures)) - at
-            ).total_seconds()
-            if remaining > 0:
-                wait = max(wait, math.ceil(remaining))
-        return Decision(allowed=wait <= 0, retry_after_seconds=max(wait, 0))
-
-    async def failure(self, *keys: str, now: datetime | None = None) -> None:
-        at = now or datetime.now(UTC)
-        for key in keys:
-            await self._store.record_failure(key, at, self._decay)
-
-    async def success(self, *keys: str) -> None:
-        """Clear the account counter after a full successful sign-in. Do not clear the IP key."""
-        for key in keys:
-            await self._store.reset(key)
 
     # ---- reserve-before-check API (findings 9) -------------------------------------------------------
     # Three counters per sign-in: a backoff per (account, IP) pair, so an attacker's failures never slow the
@@ -252,6 +211,12 @@ class RateLimiter:
         """Clear only the pair counter. The window counters keep counting."""
         who = f"{scope.upper()}|{email.strip().lower()}"
         await self._store.reset(_key("pair", f"{who}|{ip or 'unknown'}", None))
+
+    async def reserve_reset(self, ip: str | None, *, now: datetime | None = None) -> Decision:
+        at = now or datetime.now(UTC)
+        return await self._store.reserve(
+            [self._window("rst", ip or "unknown", self.FORGOT_IP, at, None, counted=True)], at
+        )
 
     async def reserve_forgot(
         self, scope: str, email: str, ip: str | None, *, now: datetime | None = None

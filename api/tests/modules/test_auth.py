@@ -175,7 +175,7 @@ async def test_totp_guessing_limited(client: httpx.AsyncClient, seed: Seeder, su
     """A-1, AC-03-24"""
     p = await seed.user("company", await seed.org())
     token = (await step_one(client, su, p)).json()["challenge_token"]
-    codes = list(range(8))
+    codes = list(range(8))  # five free guesses, then the doubling delay
     last = None
     for i in codes:
         last = await client.post(f"{API}/mfa/verify", json={"challenge_token": token, "code": f"{i:06d}"})
@@ -193,7 +193,7 @@ async def test_rate_limit_on_sign_in_per_account_and_no_lockout(
     for _ in range(7):
         r = await client.post(f"{API}/sign-in", json={**body(p, alias=alias), "password": "wrong"})
         statuses.append(r.status_code)
-    assert statuses[:5] == [401] * 5 and statuses[5:] == [401, 429]
+    assert statuses == [401] * 5 + [429, 429]
     assert "retry-after" in r.headers
     # backoff, not a lock: once the wait has passed the right password works
     limiter = client.app.state.limiter  # type: ignore[attr-defined]
@@ -629,3 +629,41 @@ async def test_password_rules_and_validation(client: httpx.AsyncClient) -> None:
     assert (
         await client.post(f"{API}/sign-in", json={"tier": "mars", "email": "a", "password": "x"})
     ).status_code == 422
+
+
+async def test_an_attacker_cannot_lock_the_owner_out_through_the_api(
+    client: httpx.AsyncClient, seed: Seeder, su: asyncpg.Connection
+) -> None:
+    """Finding 9: wrong guesses from one address never slow the owner on another."""
+    p = await seed.user("company", await seed.org())
+    alias = await alias_of(su, p)
+    for _ in range(12):
+        await client.post(f"{API}/sign-in", json={**body(p, alias=alias), "password": "wrong"})
+    transport = httpx.ASGITransport(app=client.app, client=("198.51.100.77", 4000))  # type: ignore[attr-defined]
+    async with httpx.AsyncClient(
+        transport=transport, base_url="https://api.test", headers=dict(client.headers)
+    ) as owner:
+        for _ in range(8):
+            assert (await owner.post(f"{API}/sign-in", json=body(p, alias=alias))).status_code == 200
+
+
+async def test_forgot_password_does_not_use_up_sign_in_allowance(
+    client: httpx.AsyncClient, seed: Seeder, su: asyncpg.Connection
+) -> None:
+    p = await seed.user("company", await seed.org())
+    alias = await alias_of(su, p)
+    for _ in range(5):
+        r = await client.post(
+            f"{API}/password/forgot", json={"tier": "company", "alias": alias, "email": p.email}
+        )
+        assert r.status_code == 202
+    assert (
+        await client.post(
+            f"{API}/password/forgot", json={"tier": "company", "alias": alias, "email": p.email}
+        )
+    ).status_code == 429
+    for _ in range(4):
+        assert (
+            await client.post(f"{API}/sign-in", json={**body(p, alias=alias), "password": "wrong"})
+        ).status_code == 401
+    assert (await client.post(f"{API}/sign-in", json=body(p, alias=alias))).status_code == 200

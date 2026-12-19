@@ -5,7 +5,6 @@ import hmac
 import re
 import secrets
 import time
-from collections.abc import Iterable
 
 import pyotp
 
@@ -71,17 +70,3 @@ def generate_recovery_codes(count: int = RECOVERY_CODE_COUNT) -> list[str]:
 
 def hash_recovery_code(code: str, *, settings: Settings | None = None) -> bytes:
     return hash_token("recovery:" + _normalise(code), settings=settings)
-
-
-def find_recovery_code(
-    code: str, stored_hashes: Iterable[bytes], *, settings: Settings | None = None
-) -> bytes | None:
-    """Return the stored hash that matches, or None. Single use is the caller's job: mark that row used
-    with `UPDATE ... SET used_at = now() WHERE code_hash = :h AND used_at IS NULL` and accept only if one
-    row changed (this also closes the race between two tasks)."""
-    candidate = hash_recovery_code(code, settings=settings)
-    found: bytes | None = None
-    for stored in stored_hashes:
-        if hmac.compare_digest(stored, candidate):
-            found = stored
-    return found

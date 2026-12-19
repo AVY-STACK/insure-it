@@ -4,7 +4,6 @@ import pytest
 from app.core.mfa import (
     STEP_SECONDS,
     current_step,
-    find_recovery_code,
     generate_recovery_codes,
     hash_recovery_code,
     new_totp_secret,
@@ -67,11 +66,3 @@ def test_recovery_codes_are_ten_unique_and_hash_normalises() -> None:
     assert hash_recovery_code(c) == hash_recovery_code(c.lower().replace("-", " "))
     assert len({hash_recovery_code(x) for x in codes}) == 10
     assert hash_recovery_code(c) != c.encode()
-
-
-def test_find_recovery_code() -> None:
-    codes = generate_recovery_codes()
-    hashes = [hash_recovery_code(c) for c in codes]
-    assert find_recovery_code(codes[3], hashes) == hashes[3]
-    assert find_recovery_code("AAAA-BBBB-CCCC-DDDD", hashes) is None
-    assert find_recovery_code(codes[3], []) is None
