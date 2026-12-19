@@ -75,8 +75,8 @@ async def load_data(
                     "INSERT INTO assets(group_id,company_id,plant_id,erp_asset_no,asset_class,"
                     "acquisition_value,"
                     "book_value,as_on_date,sync_run_id) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)",
-                    org.group, org.company, plant, f"A{i}-{uuid4().hex[:6]}", klass, Decimal(str(value)), as_on,
-                    run,
+                    org.group, org.company, plant, f"A{i}-{uuid4().hex[:6]}", klass, Decimal(str(value)),
+                    as_on, run,
                 )  # fmt: skip
 
 
