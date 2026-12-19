@@ -43,38 +43,26 @@ services:
       timeout: 3s
       retries: 20
 
+  # S3 stand-in. MinIO no longer publishes pullable images, so the local stack uses moto (the same stand-in
+  # the browser tests use). Data lives in memory: `docker compose down` forgets uploaded files. Not AWS.
   minio:
-    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-insureit}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-insureit-dev-secret}
-      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:5173
-    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
-    volumes: [miniodata:/data]
+    image: python:3.12-slim
+    command: ["sh", "-c", "pip install -q 'moto[server,s3]==5.1.4' && exec moto_server -H 0.0.0.0 -p 9000"]
+    ports: ["127.0.0.1:9000:9000"]
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9000/moto-api/', timeout=3)"]
       interval: 5s
-      timeout: 3s
-      retries: 20
+      timeout: 4s
+      retries: 40
+      start_period: 120s  # first start installs moto
 
   minio-init:
-    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+    image: python:3.12-slim
     depends_on:
       minio: { condition: service_healthy }
     restart: "no"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-insureit}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-insureit-dev-secret}
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        set -e
-        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
-        mc mb --ignore-existing local/insureit-files
-        mc version enable local/insureit-files
-        mc ilm rule add --prefix quarantine/ --expire-days 1 local/insureit-files || true
+    volumes: ["./infra/local/s3_init.py:/s3_init.py:ro"]
+    command: ["sh", "-c", "pip install -q boto3 && python /s3_init.py"]
 
   elasticmq:
     image: softwaremill/elasticmq-native:1.6.11
@@ -161,5 +149,4 @@ services:
 
 volumes:
   pgdata:
-  miniodata:
   clamdata:
