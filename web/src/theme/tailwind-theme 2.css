@@ -1,0 +1,82 @@
+/*
+ * Tailwind CSS v4 mapping to tokens.css. In the app's main stylesheet:
+ *
+ *   @import "tailwindcss";
+ *   @import "./theme/tokens.css";
+ *   @import "./theme/tailwind-theme.css";
+ *
+ * "inline" makes utilities point at the --ii-* variables, so a theme change needs no dark:
+ * classes. The default palette and type scale are removed on purpose: an untokenised class
+ * such as bg-gray-100 or text-lg produces no CSS.
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-brand: var(--ii-brand);
+  --color-brand-hover: var(--ii-brand-hover);
+  --color-brand-subtle: var(--ii-brand-subtle);
+  --color-on-brand: var(--ii-on-brand);
+
+  --color-nav: var(--ii-nav);
+  --color-nav-active: var(--ii-nav-active);
+  --color-nav-text: var(--ii-nav-text);
+  --color-nav-text-muted: var(--ii-nav-text-muted);
+
+  --color-ground: var(--ii-ground);
+  --color-surface: var(--ii-surface);
+  --color-border: var(--ii-border);
+  --color-control-border: var(--ii-control-border);
+  --color-text: var(--ii-text);
+  --color-text-muted: var(--ii-text-muted);
+  --color-scrim: var(--ii-scrim);
+  --color-focus: var(--ii-focus);
+
+  --color-amber: var(--ii-amber);
+  --color-orange: var(--ii-orange);
+  --color-on-accent: var(--ii-on-accent);
+
+  --color-success-bg: var(--ii-success-bg);
+  --color-success-text: var(--ii-success-text);
+  --color-warning-bg: var(--ii-warning-bg);
+  --color-warning-text: var(--ii-warning-text);
+  --color-danger-bg: var(--ii-danger-bg);
+  --color-danger-text: var(--ii-danger-text);
+  --color-on-danger: var(--ii-on-danger);
+  --color-info-bg: var(--ii-info-bg);
+  --color-info-text: var(--ii-info-text);
+
+  --font-sans: var(--ii-font);
+
+  --text-*: initial;
+  --text-caption: var(--ii-text-caption);
+  --text-caption--line-height: var(--ii-text-caption-lh);
+  --text-small: var(--ii-text-small);
+  --text-small--line-height: var(--ii-text-small-lh);
+  --text-body: var(--ii-text-body);
+  --text-body--line-height: var(--ii-text-body-lh);
+  --text-heading: var(--ii-text-heading);
+  --text-heading--line-height: var(--ii-text-heading-lh);
+  --text-title: var(--ii-text-title);
+  --text-title--line-height: var(--ii-text-title-lh);
+  --text-figure: var(--ii-text-figure);
+  --text-figure--line-height: var(--ii-text-figure-lh);
+
+  /* p-4 = 4 x 4 px */
+  --spacing: var(--ii-space-1);
+  --spacing-touch: var(--ii-touch);
+
+  --radius-*: initial;
+  --radius-control: var(--ii-radius-control);
+  --radius-card: var(--ii-radius-card);
+  --radius-pill: var(--ii-radius-pill);
+
+  --shadow-*: initial;
+  --shadow-raised: var(--ii-shadow);
+
+  --default-transition-duration: var(--ii-duration);
+}
