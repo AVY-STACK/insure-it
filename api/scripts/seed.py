@@ -3,7 +3,8 @@
     uv run python scripts/seed.py --name "Asha Rao" --email asha@example.com
     uv run python scripts/seed.py --write-openapi            # docs/openapi.json
 
-The invite link is e-mailed through the configured SMTP server. Nothing secret is printed.
+The invite link is e-mailed through the configured sender (SES API in AWS, SMTP locally).
+Nothing secret is printed.
 Refuses to run if a Platform user already exists. No demo data: that belongs to the demo seed."""
 
 import argparse
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.core.errors import Problem  # noqa: E402
-from app.core.mail import SmtpMailSender  # noqa: E402
+from app.core.mail import configured_mail_sender  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.users.bootstrap import create_platform_admin  # noqa: E402
 
@@ -28,7 +29,7 @@ def write_openapi(path: Path) -> None:
 
 
 async def seed(name: str, email: str) -> None:
-    await create_platform_admin(name, email, SmtpMailSender())
+    await create_platform_admin(name, email, configured_mail_sender())
 
 
 def main() -> int:

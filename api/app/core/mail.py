@@ -88,3 +88,9 @@ class SesMailSender:
                 await ses.send_email(**args)
         except (BotoCoreError, ClientError) as exc:
             log.error("mail_failed", extra={"error_type": type(exc).__name__, "job": message.kind})
+
+
+def configured_mail_sender(settings: Settings | None = None) -> MailSender:
+    """The sender the running environment is configured for: the SES API in AWS (D-023), SMTP locally."""
+    s = settings or get_settings()
+    return SesMailSender(s) if s.mail_backend == "ses" else SmtpMailSender(s)

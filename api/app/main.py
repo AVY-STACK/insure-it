@@ -9,7 +9,7 @@ from app.core.errors import install_error_handlers
 from app.core.health import Check, db_check, health_router
 from app.core.http import ErrorBoundaryMiddleware, ProblemCORSMiddleware, SecurityHeadersMiddleware
 from app.core.logs import configure_logging
-from app.core.mail import MailSender, SesMailSender, SmtpMailSender
+from app.core.mail import MailSender, configured_mail_sender
 from app.core.queue import JobQueue
 from app.core.ratelimit import RateLimiter
 from app.core.scanner import Clamd
@@ -44,7 +44,7 @@ def create_app(settings: Settings | None = None, checks: Mapping[str, Check] | N
     install_error_handlers(app)
     install_session_handlers(app)
     app.state.limiter = RateLimiter(PgRateLimitStore())
-    mailer: MailSender = SesMailSender(s) if s.mail_backend == "ses" else SmtpMailSender(s)
+    mailer: MailSender = configured_mail_sender(s)
     app.state.mailer = mailer
     app.state.storage = Storage(s)
     app.state.queue = JobQueue(s)
