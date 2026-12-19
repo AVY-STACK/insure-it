@@ -88,6 +88,7 @@ services:
 
   clamav:
     image: clamav/clamav:1.4
+    platform: linux/amd64  # no arm64 build; runs under emulation on Apple Silicon
     volumes: [clamdata:/var/lib/clamav]
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
