@@ -3,6 +3,7 @@ import type { RouteObject } from 'react-router-dom';
 import { AuthLayout } from '@/modules/auth/AuthLayout';
 import { NotBuiltState } from '@/components/states';
 import { PageHeading } from '@/components/PageHeading';
+import { DesignGallery } from '@/modules/design/DesignGallery';
 import { builtPages } from './builtPages';
 import { NotFoundState, RequireSignedIn, RouteGuard } from './guards';
 import { NotBuiltPage, Titled } from './pages';
@@ -46,6 +47,8 @@ export const routeObjects: RouteObject[] = [
     children: [
       ...signedInRoutes.map(signedInRoute),
       { path: '/access', element: <Navigate to="/access/users" replace /> },
+      // Tab-style gallery: development builds only.
+      ...(import.meta.env.DEV ? [{ path: '/design', element: <DesignGallery /> }] : []),
       {
         path: '*',
         element: (
