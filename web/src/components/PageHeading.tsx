@@ -17,7 +17,7 @@ export function PageHeading({
     <h1
       ref={ref}
       tabIndex={-1}
-      className={`text-title font-semibold text-text outline-none ${className}`}
+      className={`text-title font-medium tracking-tight text-text outline-none ${className}`}
     >
       {children}
     </h1>

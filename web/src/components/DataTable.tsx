@@ -193,7 +193,7 @@ export function DataTable<T>({
       ) : (
         <>
           <div
-            className="hidden overflow-x-auto rounded-card border border-border bg-surface md:block"
+            className="hidden overflow-x-auto rounded-card border border-[rgb(255_255_255/0.6)] bg-surface shadow-pressed md:block dark:border-border"
             aria-busy={loading}
           >
             <table className="w-full border-collapse text-left text-small text-text">

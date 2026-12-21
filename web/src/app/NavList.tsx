@@ -56,7 +56,9 @@ export function NavList({
                 data-testid={`nav-${item.path === '/' ? 'dashboard' : item.path.slice(1).replace(/\//g, '-')}`}
                 className={({ isActive }) =>
                   `flex min-h-touch items-center gap-3 rounded-control border-l-[3px] px-3 text-small font-medium text-nav-text hover:bg-nav-active ${
-                    isActive ? 'border-amber bg-nav-active' : 'border-transparent'
+                    isActive
+                      ? 'border-nav-marker bg-nav-active shadow-soft-sm'
+                      : 'border-transparent'
                   } ${collapsed ? 'justify-center' : ''}`
                 }
               >

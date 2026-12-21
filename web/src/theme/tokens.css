@@ -16,10 +16,10 @@
 
   /* spec */
   --ii-brand: #0e6b6b;
-  --ii-nav: #0f1a24;
-  --ii-ground: #f4f5f7;
-  --ii-surface: #ffffff;
-  --ii-border: #e5e7eb;
+  --ii-nav: #e9ecf1;
+  --ii-ground: #e9ecf1;
+  --ii-surface: #f4f6f9;
+  --ii-border: #dde1e8;
   --ii-text: #111827;
   --ii-text-muted: #4b5563;
   --ii-amber: #f5b800;
@@ -38,7 +38,7 @@
   /* ADDITION: hover and pressed state of a brand fill or link. */
   --ii-brand-hover: #0b5555;
   /* ADDITION: selected row, selected option, active tab background. */
-  --ii-brand-subtle: #e3f1f0;
+  --ii-brand-subtle: #d9eeec;
   /* ADDITION: text on a solid danger fill (the fill itself is danger-text). */
   --ii-on-danger: #ffffff;
   /* ADDITION: input, checkbox and outline-button edge. Spec border is below 3:1 (WCAG 1.4.11). */
@@ -49,6 +49,18 @@
   --ii-scrim: rgb(15 26 36 / 0.6);
   /* ADDITION: one elevation, for menus, dialogs and toasts. */
   --ii-shadow: 0 8px 24px rgb(15 26 36 / 0.16);
+
+  /* ADDITION: soft-UI depth. Raised = a card or button standing off the page; inset = a pressed-in field. */
+  --ii-shadow-raised: 8px 8px 18px rgb(163 177 198 / 0.45), -8px -8px 18px rgb(255 255 255 / 0.95);
+  --ii-shadow-raised-sm: 4px 4px 10px rgb(163 177 198 / 0.45), -4px -4px 10px rgb(255 255 255 / 0.95);
+  --ii-shadow-inset: inset 2px 2px 5px rgb(163 177 198 / 0.4), inset -2px -2px 5px rgb(255 255 255 / 0.9);
+
+  /* ADDITION: the nav follows the theme. Light: same pale ground as the page, raised active item. */
+  --ii-nav-text: #1f2933;
+  --ii-nav-text-muted: #4b5563;
+  --ii-nav-active: #f4f6f9;
+  --ii-nav-marker: #0e6b6b;
+  --ii-focus-nav: #0e6b6b;
 }
 
 [data-theme="dark"] {
@@ -82,6 +94,16 @@
   --ii-focus: #3fb5aa;
   --ii-scrim: rgb(0 0 0 / 0.65);
   --ii-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+
+  --ii-shadow-raised: 8px 8px 18px rgb(0 0 0 / 0.45), -6px -6px 14px rgb(255 255 255 / 0.03);
+  --ii-shadow-raised-sm: 4px 4px 10px rgb(0 0 0 / 0.45), -3px -3px 8px rgb(255 255 255 / 0.03);
+  --ii-shadow-inset: inset 2px 2px 5px rgb(0 0 0 / 0.5), inset -2px -2px 5px rgb(255 255 255 / 0.03);
+
+  --ii-nav-text: #e6e8eb;
+  --ii-nav-text-muted: #a3acb8;
+  --ii-nav-active: #1f2d3a;
+  --ii-nav-marker: #f5b800;
+  --ii-focus-nav: #f5b800;
 }
 
 /* Theme-independent */
@@ -89,12 +111,6 @@
   /* ADDITION: text on amber or orange fills. White fails on both, in both themes. */
   --ii-on-accent: #111827;
 
-  /* ADDITIONS: the nav is dark in both themes, so it needs its own text colours. */
-  --ii-nav-text: #e6e8eb;
-  --ii-nav-text-muted: #a3acb8;
-  --ii-nav-active: #1f2d3a;
-  /* ADDITION: focus ring on the nav. The light-theme brand ring fails there. */
-  --ii-focus-nav: #f5b800;
 
   /* Spacing: 4 px steps (spec), in rem so it follows the user's text size. */
   --ii-space-1: 0.25rem;
@@ -109,8 +125,8 @@
   --ii-space-16: 4rem;
 
   /* Radius: control and card are spec. ADDITION: pill, for chips and badges. */
-  --ii-radius-control: 0.5rem;
-  --ii-radius-card: 0.75rem;
+  --ii-radius-control: 0.875rem;
+  --ii-radius-card: 1.25rem;
   --ii-radius-pill: 999px;
 
   /* Type. Inter is spec; the scale is an ADDITION. */

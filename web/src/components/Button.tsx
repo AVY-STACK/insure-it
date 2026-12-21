@@ -16,8 +16,9 @@ const base =
   'inline-flex min-h-touch items-center justify-center gap-2 rounded-control px-4 font-medium transition-colors duration-(--ii-duration) disabled:cursor-not-allowed disabled:bg-border disabled:text-text-muted disabled:border-transparent aria-disabled:cursor-not-allowed';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-on-brand hover:bg-brand-hover',
-  secondary: 'border border-control-border bg-surface text-brand hover:bg-brand-subtle',
+  primary: 'bg-brand text-on-brand shadow-soft-sm hover:bg-brand-hover active:shadow-pressed',
+  secondary:
+    'border border-control-border bg-surface text-brand shadow-soft-sm hover:bg-brand-subtle active:shadow-pressed',
   quiet: 'bg-transparent text-brand hover:bg-brand-subtle',
   destructive: 'bg-danger-text text-on-danger hover:underline',
 };

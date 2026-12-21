@@ -122,7 +122,7 @@ export function AppShell() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-4 md:px-8">
+          <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border/60 bg-ground px-4 md:px-8">
             <button
               type="button"
               aria-label="Open menu"

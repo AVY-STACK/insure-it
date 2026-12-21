@@ -72,7 +72,7 @@ export function SegmentedTabs({
       role="tablist"
       aria-label={label}
       data-variant={variant}
-      className="relative inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-border bg-surface p-1 shadow-sm"
+      className="relative inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[rgb(255_255_255/0.6)] bg-surface p-1 shadow-pressed dark:border-border"
     >
       {box && (
         <span

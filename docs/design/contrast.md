@@ -9,19 +9,19 @@ All text is held to 4.5, including large text. A pair not listed under Allowed p
 
 | Foreground | Background | Use | Min | Light | Dark |
 |---|---|---|---|---|---|
-| `text` | `ground` | Body text, headings | 4.5 | 16.26 pass | 14.54 pass |
-| `text` | `surface` | Body text, headings | 4.5 | 17.73 pass | 13.08 pass |
-| `text` | `brand-subtle` | Body text, headings | 4.5 | 15.29 pass | 11.02 pass |
-| `text-muted` | `ground` | Help text, captions, placeholders | 4.5 | 6.92 pass | 7.77 pass |
-| `text-muted` | `surface` | Help text, captions, placeholders | 4.5 | 7.55 pass | 6.99 pass |
-| `text-muted` | `brand-subtle` | Help text, captions, placeholders | 4.5 | 6.51 pass | 5.89 pass |
-| `text-muted` | `border` | Disabled button label | 4.5 | 6.10 pass | 5.50 pass |
-| `brand` | `ground` | Links, outline button label, active tab | 4.5 | 5.77 pass | 7.14 pass |
-| `brand` | `surface` | Links, outline button label, active tab | 4.5 | 6.29 pass | 6.42 pass |
-| `brand` | `brand-subtle` | Links, outline button label, active tab | 4.5 | 5.43 pass | 5.41 pass |
-| `brand-hover` | `ground` | Link hover | 4.5 | 7.87 pass | 8.94 pass |
-| `brand-hover` | `surface` | Link hover | 4.5 | 8.58 pass | 8.04 pass |
-| `brand-hover` | `brand-subtle` | Link hover | 4.5 | 7.40 pass | 6.78 pass |
+| `text` | `ground` | Body text, headings | 4.5 | 14.97 pass | 14.54 pass |
+| `text` | `surface` | Body text, headings | 4.5 | 16.38 pass | 13.08 pass |
+| `text` | `brand-subtle` | Body text, headings | 4.5 | 14.69 pass | 11.02 pass |
+| `text-muted` | `ground` | Help text, captions, placeholders | 4.5 | 6.38 pass | 7.77 pass |
+| `text-muted` | `surface` | Help text, captions, placeholders | 4.5 | 6.98 pass | 6.99 pass |
+| `text-muted` | `brand-subtle` | Help text, captions, placeholders | 4.5 | 6.25 pass | 5.89 pass |
+| `text-muted` | `border` | Disabled button label | 4.5 | 5.76 pass | 5.50 pass |
+| `brand` | `ground` | Links, outline button label, active tab | 4.5 | 5.31 pass | 7.14 pass |
+| `brand` | `surface` | Links, outline button label, active tab | 4.5 | 5.81 pass | 6.42 pass |
+| `brand` | `brand-subtle` | Links, outline button label, active tab | 4.5 | 5.21 pass | 5.41 pass |
+| `brand-hover` | `ground` | Link hover | 4.5 | 7.25 pass | 8.94 pass |
+| `brand-hover` | `surface` | Link hover | 4.5 | 7.93 pass | 8.04 pass |
+| `brand-hover` | `brand-subtle` | Link hover | 4.5 | 7.11 pass | 6.78 pass |
 | `on-brand` | `brand` | Primary button | 4.5 | 6.29 pass | 7.47 pass |
 | `on-brand` | `brand-hover` | Primary button, hover | 4.5 | 8.58 pass | 9.37 pass |
 | `on-danger` | `danger-text` | Destructive button | 4.5 | 6.57 pass | 8.83 pass |
@@ -33,30 +33,30 @@ All text is held to 4.5, including large text. A pair not listed under Allowed p
 | `text` | `warning-bg` | Body text inside a banner | 4.5 | 15.63 pass | 11.15 pass |
 | `text` | `danger-bg` | Body text inside a banner | 4.5 | 14.70 pass | 12.88 pass |
 | `text` | `info-bg` | Body text inside a banner | 4.5 | 15.46 pass | 11.48 pass |
-| `success-text` | `ground` | Success text or icon without a chip | 4.5 | 5.21 pass | 11.16 pass |
-| `success-text` | `surface` | Success text or icon without a chip | 4.5 | 5.69 pass | 10.04 pass |
-| `warning-text` | `ground` | Warning text or icon without a chip | 4.5 | 6.89 pass | 10.88 pass |
-| `warning-text` | `surface` | Warning text or icon without a chip | 4.5 | 7.51 pass | 9.79 pass |
-| `danger-text` | `ground` | Danger text or icon without a chip | 4.5 | 6.02 pass | 8.43 pass |
-| `danger-text` | `surface` | Danger text or icon without a chip | 4.5 | 6.57 pass | 7.58 pass |
-| `info-text` | `ground` | Info text or icon without a chip | 4.5 | 6.93 pass | 9.69 pass |
-| `info-text` | `surface` | Info text or icon without a chip | 4.5 | 7.56 pass | 8.71 pass |
-| `nav-text` | `nav` | Nav item | 4.5 | 14.33 pass | 15.23 pass |
-| `nav-text` | `nav-active` | Nav item | 4.5 | 11.44 pass | 11.44 pass |
-| `nav-text-muted` | `nav` | Nav section label | 4.5 | 7.66 pass | 8.14 pass |
-| `amber` | `nav` | Active nav icon | 4.5 | 9.83 pass | 10.45 pass |
-| `amber` | `nav-active` | Active nav marker | 3.0 | 7.85 pass | 7.85 pass |
+| `success-text` | `ground` | Success text or icon without a chip | 4.5 | 4.80 pass | 11.16 pass |
+| `success-text` | `surface` | Success text or icon without a chip | 4.5 | 5.25 pass | 10.04 pass |
+| `warning-text` | `ground` | Warning text or icon without a chip | 4.5 | 6.34 pass | 10.88 pass |
+| `warning-text` | `surface` | Warning text or icon without a chip | 4.5 | 6.94 pass | 9.79 pass |
+| `danger-text` | `ground` | Danger text or icon without a chip | 4.5 | 5.55 pass | 8.43 pass |
+| `danger-text` | `surface` | Danger text or icon without a chip | 4.5 | 6.07 pass | 7.58 pass |
+| `info-text` | `ground` | Info text or icon without a chip | 4.5 | 6.38 pass | 9.69 pass |
+| `info-text` | `surface` | Info text or icon without a chip | 4.5 | 6.98 pass | 8.71 pass |
+| `nav-text` | `nav` | Nav item | 4.5 | 12.45 pass | 15.23 pass |
+| `nav-text` | `nav-active` | Nav item | 4.5 | 13.62 pass | 11.44 pass |
+| `nav-text-muted` | `nav` | Nav section label | 4.5 | 6.38 pass | 8.14 pass |
+| `nav-marker` | `nav` | Active nav marker | 3.0 | 5.31 pass | 10.45 pass |
+| `nav-marker` | `nav-active` | Active nav marker on the active item | 3.0 | 5.81 pass | 7.85 pass |
 | `on-accent` | `amber` | Text on an amber fill | 4.5 | 9.91 pass | 9.91 pass |
 | `on-accent` | `orange` | Bell unread count | 4.5 | 6.32 pass | 7.43 pass |
-| `control-border` | `ground` | Input and checkbox edge | 3.0 | 4.43 pass | 4.87 pass |
-| `control-border` | `surface` | Input and checkbox edge | 3.0 | 4.83 pass | 4.38 pass |
-| `focus` | `ground` | Focus ring | 3.0 | 5.77 pass | 7.14 pass |
-| `focus` | `surface` | Focus ring | 3.0 | 6.29 pass | 6.42 pass |
-| `focus` | `brand-subtle` | Focus ring | 3.0 | 5.43 pass | 5.41 pass |
-| `focus-nav` | `nav` | Focus ring on nav | 3.0 | 9.83 pass | 10.45 pass |
-| `focus-nav` | `nav-active` | Focus ring on nav | 3.0 | 7.85 pass | 7.85 pass |
-| `brand` | `border` | Progress bar fill on its track | 3.0 | 5.08 pass | 5.04 pass |
-| `danger-text` | `border` | Progress bar fill over 100% | 3.0 | 5.31 pass | 5.96 pass |
+| `control-border` | `ground` | Input and checkbox edge | 3.0 | 4.08 pass | 4.87 pass |
+| `control-border` | `surface` | Input and checkbox edge | 3.0 | 4.46 pass | 4.38 pass |
+| `focus` | `ground` | Focus ring | 3.0 | 5.31 pass | 7.14 pass |
+| `focus` | `surface` | Focus ring | 3.0 | 5.81 pass | 6.42 pass |
+| `focus` | `brand-subtle` | Focus ring | 3.0 | 5.21 pass | 5.41 pass |
+| `focus-nav` | `nav` | Focus ring on nav | 3.0 | 5.31 pass | 10.45 pass |
+| `focus-nav` | `nav-active` | Focus ring on nav | 3.0 | 5.81 pass | 7.85 pass |
+| `brand` | `border` | Progress bar fill on its track | 3.0 | 4.80 pass | 5.04 pass |
+| `danger-text` | `border` | Progress bar fill over 100% | 3.0 | 5.01 pass | 5.96 pass |
 
 ## Banned pairs and what to use instead
 
@@ -66,20 +66,18 @@ Spec values are unchanged. A pair that fails in one theme is banned in both, so 
 |---|---|---|---|---|---|---|
 | `#ffffff` | `brand` | White label on a brand button | 4.5 | 6.29 pass | 2.49 **FAIL** | Use `on-brand` (white in light, near-black in dark). |
 | `#ffffff` | `danger-text` | White label on a destructive button | 4.5 | 6.57 pass | 2.11 **FAIL** | Use `on-danger`. |
-| `brand` | `nav` | Brand text or icon on the nav | 4.5 | 2.79 **FAIL** | 7.47 pass | Use `nav-text`; mark the active item with `amber` and `nav-active`. |
-| `brand` | `nav` | Brand focus ring on the nav | 3.0 | 2.79 **FAIL** | 7.47 pass | Use `focus-nav`. |
-| `amber` | `ground` | Amber text | 4.5 | 1.63 **FAIL** | 9.98 pass | Use `warning-text`, or `on-accent` text on an amber fill. |
-| `amber` | `surface` | Amber text | 4.5 | 1.78 **FAIL** | 8.97 pass | Use `warning-text`, or `on-accent` text on an amber fill. |
-| `amber` | `ground` | Amber icon or bar that carries meaning | 3.0 | 1.63 **FAIL** | 9.98 pass | Decoration only. Use a `warning-text` icon with a text label. |
-| `amber` | `surface` | Amber icon or bar that carries meaning | 3.0 | 1.78 **FAIL** | 8.97 pass | Decoration only. Use a `warning-text` icon with a text label. |
+| `amber` | `ground` | Amber text | 4.5 | 1.51 **FAIL** | 9.98 pass | Use `warning-text`, or `on-accent` text on an amber fill. |
+| `amber` | `surface` | Amber text | 4.5 | 1.65 **FAIL** | 8.97 pass | Use `warning-text`, or `on-accent` text on an amber fill. |
+| `amber` | `ground` | Amber icon or bar that carries meaning | 3.0 | 1.51 **FAIL** | 9.98 pass | Decoration only. Use a `warning-text` icon with a text label. |
+| `amber` | `surface` | Amber icon or bar that carries meaning | 3.0 | 1.65 **FAIL** | 8.97 pass | Decoration only. Use a `warning-text` icon with a text label. |
 | `#ffffff` | `amber` | White text on amber | 4.5 | 1.78 **FAIL** | 1.78 **FAIL** | Use `on-accent`. |
-| `orange` | `ground` | Orange text | 4.5 | 2.56 **FAIL** | 7.48 pass | Use `warning-text` or `danger-text`. |
-| `orange` | `surface` | Orange text | 4.5 | 2.80 **FAIL** | 6.73 pass | Use `warning-text` or `danger-text`. |
-| `orange` | `ground` | Orange icon or bar that carries meaning | 3.0 | 2.56 **FAIL** | 7.48 pass | Use only as a fill behind `on-accent` text. |
-| `orange` | `surface` | Orange icon or bar that carries meaning | 3.0 | 2.80 **FAIL** | 6.73 pass | Use only as a fill behind `on-accent` text. |
+| `orange` | `ground` | Orange text | 4.5 | 2.36 **FAIL** | 7.48 pass | Use `warning-text` or `danger-text`. |
+| `orange` | `surface` | Orange text | 4.5 | 2.58 **FAIL** | 6.73 pass | Use `warning-text` or `danger-text`. |
+| `orange` | `ground` | Orange icon or bar that carries meaning | 3.0 | 2.36 **FAIL** | 7.48 pass | Use only as a fill behind `on-accent` text. |
+| `orange` | `surface` | Orange icon or bar that carries meaning | 3.0 | 2.58 **FAIL** | 6.73 pass | Use only as a fill behind `on-accent` text. |
 | `#ffffff` | `orange` | White text on orange | 4.5 | 2.80 **FAIL** | 2.38 **FAIL** | Use `on-accent`. |
-| `border` | `ground` | Spec border as an input edge | 3.0 | 1.13 **FAIL** | 1.41 **FAIL** | Use `control-border`. `border` stays for dividers and card edges. |
-| `border` | `surface` | Spec border as an input edge | 3.0 | 1.23 **FAIL** | 1.27 **FAIL** | Use `control-border`. `border` stays for dividers and card edges. |
+| `border` | `ground` | Spec border as an input edge | 3.0 | 1.10 **FAIL** | 1.41 **FAIL** | Use `control-border`. `border` stays for dividers and card edges. |
+| `border` | `surface` | Spec border as an input edge | 3.0 | 1.21 **FAIL** | 1.27 **FAIL** | Use `control-border`. `border` stays for dividers and card edges. |
 
 ## Other rules
 

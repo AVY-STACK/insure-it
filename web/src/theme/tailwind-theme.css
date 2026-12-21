@@ -24,6 +24,7 @@
 
   --color-nav: var(--ii-nav);
   --color-nav-active: var(--ii-nav-active);
+  --color-nav-marker: var(--ii-nav-marker);
   --color-nav-text: var(--ii-nav-text);
   --color-nav-text-muted: var(--ii-nav-text-muted);
 
@@ -77,6 +78,9 @@
 
   --shadow-*: initial;
   --shadow-raised: var(--ii-shadow);
+  --shadow-soft: var(--ii-shadow-raised);
+  --shadow-soft-sm: var(--ii-shadow-raised-sm);
+  --shadow-pressed: var(--ii-shadow-inset);
 
   --default-transition-duration: var(--ii-duration);
 }

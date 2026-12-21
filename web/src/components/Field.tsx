@@ -54,7 +54,7 @@ export function Field({ label, hint, error, optional, children }: FieldFrameProp
 }
 
 export const controlClass =
-  'min-h-touch w-full rounded-control border bg-surface px-3 text-body text-text placeholder:text-text-muted aria-[invalid=true]:border-2 aria-[invalid=true]:border-danger-text border-control-border disabled:bg-border disabled:text-text-muted';
+  'min-h-touch w-full rounded-control border bg-surface px-3 shadow-pressed text-body text-text placeholder:text-text-muted aria-[invalid=true]:border-2 aria-[invalid=true]:border-danger-text border-control-border disabled:bg-border disabled:text-text-muted';
 
 type OwnProps = Omit<FieldFrameProps, 'children'>;
 
