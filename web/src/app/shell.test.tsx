@@ -117,7 +117,9 @@ describe('app shell', () => {
       '#main',
     );
     expect(screen.getByRole('main')).toBeInTheDocument();
-    expect(document.title).toBe('Policies · Insure-IT');
+    await waitFor(() => {
+      expect(document.title).toBe('Policies · Insure-IT');
+    });
   });
 
   it('collapses the nav to icons and remembers it', async () => {
@@ -166,8 +168,8 @@ describe('app shell', () => {
 
   it('shows an honest "not built yet" state and no table or numbers', async () => {
     session({ ...companyUser, is_admin: true });
-    renderApp('/policies');
-    expect(await screen.findByText('Policies is not built yet')).toBeInTheDocument();
+    renderApp('/incidents');
+    expect(await screen.findByText('Incidents is not built yet')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
   });
 

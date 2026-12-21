@@ -67,6 +67,19 @@ const RetentionPage = lazyNamed<object>(
   'RetentionPage',
 );
 
+const PoliciesPage = lazyNamed<object>(
+  () => import('@/modules/policies/PoliciesPage'),
+  'PoliciesPage',
+);
+const PolicyDetailPage = lazyNamed<object>(
+  () => import('@/modules/policies/PolicyDetailPage'),
+  'PolicyDetailPage',
+);
+const PolicyFormPage = lazyNamed<object>(
+  () => import('@/modules/policies/PolicyFormPage'),
+  'PolicyFormPage',
+);
+
 function Later({ children }: { children: ReactNode }) {
   return <Suspense fallback={<LoadingState label="Loading" />}>{children}</Suspense>;
 }
@@ -111,6 +124,27 @@ export const builtPages: Record<string, () => ReactNode> = {
   P3a: () => <ForgotPasswordPage />,
   P3b: () => <ResetPasswordPage />,
   P4: () => <AcceptInvitePage />,
+
+  C2: () => (
+    <Later>
+      <PoliciesPage />
+    </Later>
+  ),
+  C3: () => (
+    <Later>
+      <PolicyDetailPage />
+    </Later>
+  ),
+  C4a: () => (
+    <Later>
+      <PolicyFormPage />
+    </Later>
+  ),
+  C4b: () => (
+    <Later>
+      <PolicyFormPage />
+    </Later>
+  ),
 
   C13a: () => (
     <Later>

@@ -69,7 +69,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/policies',
     title: 'Policies',
     area: 'company',
-    built: false,
+    built: true,
     nav: { label: 'Policies', icon: 'shield' },
     anyPermission: ['policies.view'],
   }),
@@ -78,7 +78,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/policies/new',
     title: 'Add policy',
     area: 'company',
-    built: false,
+    built: true,
     anyPermission: ['policies.edit'],
   }),
   r({
@@ -86,7 +86,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/policies/:policyId',
     title: 'Policy',
     area: 'company',
-    built: false,
+    built: true,
     anyPermission: ['policies.view'],
   }),
   r({
@@ -94,7 +94,7 @@ export const companyRoutes: RouteDef[] = [
     path: '/policies/:policyId/edit',
     title: 'Edit policy',
     area: 'company',
-    built: false,
+    built: true,
     anyPermission: ['policies.edit'],
   }),
   r({
